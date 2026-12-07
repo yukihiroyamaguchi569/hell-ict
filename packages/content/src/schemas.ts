@@ -303,3 +303,24 @@ export const systemPromptsSchema = z
   .strict()
   .readonly();
 export type SystemPrompts = z.infer<typeof systemPromptsSchema>;
+
+/**
+ * エンジンが知っているステージのすべて（カタログ）。ステージ id の正はここで、
+ * packages/domain が GAME_STAGE_IDS としてこれを使う。遊ぶ並びは steps.ts が決める。
+ */
+export const STAGE_CATALOG = ["prologue", "s1", "s2", "s3", "s4", "s5", "s6", "final"] as const;
+export type StageCatalogId = (typeof STAGE_CATALOG)[number];
+
+/**
+ * 遊ぶステージの並び（steps.ts）の決まり。カタログにある id だけ、同じ id は 1 回まで、
+ * 最初は prologue（チームの開始）、最後は final（入った時刻がゴール）。
+ * domain が読み込むときに確かめるので、合わない並びでは起動しない。
+ */
+export const scenarioStepsSchema = z
+  .tuple([z.literal("prologue")], z.enum(STAGE_CATALOG))
+  .refine((steps) => steps.at(-1) === "final", { message: "最後のステージは final にする" })
+  .refine((steps) => new Set(steps).size === steps.length, {
+    message: "同じステージを 2 回並べない",
+  })
+  .readonly();
+export type ScenarioSteps = z.infer<typeof scenarioStepsSchema>;

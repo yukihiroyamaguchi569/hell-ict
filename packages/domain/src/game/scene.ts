@@ -1,5 +1,6 @@
+import { isTrapStage } from "../schemas/game.js";
 import type { GameStageId, PenaltyStatus, TrapStageId } from "../schemas/game.js";
-import { isTrapStage, nextGameStage } from "./stage-order.js";
+import { nextGameStage } from "../schemas/stage-order.js";
 
 /**
  * Which scene a team's state puts on screen (Issue #238, V1 decision G). Pure: the screen draws

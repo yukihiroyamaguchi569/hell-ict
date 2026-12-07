@@ -10,6 +10,7 @@ import {
   posterSchema,
   relayVoiceSchema,
   reportTokenSchema,
+  scenarioStepsSchema,
   sheetRowSchema,
   stageClearSchema,
   stage1MailSchema,
@@ -631,5 +632,11 @@ describe("ステージをまたぐ整合", () => {
         prefix,
       ).toBe(true);
     }
+  });
+});
+
+describe("遊ぶ並び", () => {
+  it("scenarioSteps は並びの決まり（scenarioStepsSchema）を満たす", () => {
+    expect(scenarioStepsSchema.parse(content.scenarioSteps)).toEqual(content.scenarioSteps);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { isTrapStage, LAST_STAGE_POSITION, nextGameStage } from "../../src/game/stage-order.js";
-import { GAME_STAGE_IDS, JUDGED_STAGE_IDS } from "../../src/schemas/game.js";
+import { GAME_STAGE_IDS, isTrapStage, JUDGED_STAGE_IDS } from "../../src/schemas/game.js";
+import { LAST_STAGE_POSITION, nextGameStage } from "../../src/schemas/stage-order.js";
 
 describe("nextGameStage", () => {
   it("steps one stage forward through the whole play order", () => {

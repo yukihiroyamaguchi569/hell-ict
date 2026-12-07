@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { LAST_STAGE_POSITION } from "../game/stage-order.js";
+import { LAST_STAGE_POSITION } from "./stage-order.js";
 import {
   commandIdSchema,
   resetGenerationSchema,
