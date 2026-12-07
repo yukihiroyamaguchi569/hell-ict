@@ -272,7 +272,7 @@ HELL_ICT_SCENARIO_DIR=/path/to/hell-ict-scenario
 
 overlayで上書きするのは`packages/content/src/*.ts`（`index.ts`・`schemas.ts`を除く。public側の同名ファイルをすべて置き換える）と、`packages/content/test/scenario/`・`packages/domain/test/scenario/`（ディレクトリごと入れ替え）だけである。シナリオにそれ以外のパス（`packages/domain/src`など）や`index.ts`・`schemas.ts`があるとき、public側の`content/src`を1つでも置き換えないとき、`scenarioId`が`dummy`のときは止まる（`scripts/lib/scenario-overlay.sh`）。overlayした中身は一時worktreeの中にだけあり、手元の作業ツリーには書かない。
 
-**シナリオの repo には、地獄のICT のほかのシナリオをフォルダで置ける。** 地獄のICT はリポジトリの直下にあり、ほかのシナリオは`scenarios/<名前>/`（例 一般企業向けの体験版`scenarios/hell-company/`）に、直下と同じ形（`packages/content/src/*.ts`など）で置く。直下を読むときは`scenarios/`以下を読み飛ばす。ほかのシナリオを重ねるときは、`scenario-check.sh`と`scenario-overlay.sh apply`に`--subdir scenarios/<名前>`を渡す（環境変数`HELL_ICT_SCENARIO_SUBDIR`でも渡せる。両方あれば引数が優先し、`--subdir ""`で直下を選べる）。取り出すのは push 済みのコミットの中のそのフォルダだけで、先頭が`/`のもの、`..`を含むもの、コミットに無いもの、フォルダでないものは止まる。`pnpm deploy:prod`はまだ`--subdir`を読まず、いつも直下（地獄のICT）を出す。
+**シナリオの repo には、地獄のICT のほかのシナリオをフォルダで置ける。** 地獄のICT はリポジトリの直下にあり、ほかのシナリオは`scenarios/<名前>/`（例 一般企業向けの体験版`scenarios/hell-company/`）に、直下と同じ形（`packages/content/src/*.ts`など）で置く。直下を読むときは`scenarios/`以下を読み飛ばす。ほかのシナリオを重ねるときは、`scenario-check.sh`と`scenario-overlay.sh apply`に`--subdir scenarios/<名前>`を渡す（環境変数`HELL_ICT_SCENARIO_SUBDIR`でも渡せる。両方あれば引数が優先し、`--subdir ""`で直下を選べる）。取り出すのは push 済みのコミットの中のそのフォルダだけで、先頭が`/`のもの、`..`を含むもの、コミットに無いもの、フォルダでないものは止まる。`pnpm deploy:prod`は`--subdir`を受けず、フォルダを出し先の名前から決める（指定なしは直下、`--env <名前>`は`scenarios/<名前>`。「体験版の Worker（hell-company）」）。`HELL_ICT_SCENARIO_SUBDIR`が残っていてそれと食い違えば、何もせずに止まる。
 
 **シナリオの repo を更新したときや、public側の`content`の形を変えたときは、先に`bash scripts/scenario-check.sh <hell-ict-scenario> [--ref <ref>] [--subdir <path>]`で確かめる。** 今のブランチのHEAD（コミット済みの内容）を一時worktreeへ取り出してoverlayし、`pnpm install`・`typecheck`・`test:content`・`test:domain`・`test:worker`を流して片付ける。
 
@@ -328,7 +328,25 @@ Workerの運用値（`EVENT_NO`、`TEAM_MAX`、`ADMIN_TOKEN`など）はCloudfla
 - wrangler のコマンドに`--env hell-company`を付ける（`apps/worker`で実行）。付けなければ、これまでどおり地獄のICT へ向く。
 - 環境変数`CLOUDFLARE_ENV`でも切り替わるが、`--env`が優先する。シェルに`CLOUDFLARE_ENV`を残したまま地獄のICT の作業をすると、手で打つ wrangler（`secret put`など）は体験版へ向くので、使うならその場限りにする。`pnpm deploy:prod`（指定なし）は wrangler へ`--env=`を渡すので、`CLOUDFLARE_ENV`が残っていても地獄のICT へ出る。
 - 音源は`bash scripts/upload-sounds.sh --env hell-company`（`--local`と併用できる）。バケットと wrangler の`--env`を同じ出し先にそろえて渡す。存在しない env 名では何もせずに止まる。
-- デプロイの`pnpm deploy:prod --env hell-company`は 1-6b のあとに使える。それまでは体験版を出さない（今の`pnpm deploy:prod`は引数があると何もせずに止まる）。`wrangler deploy --env hell-company`を直接打たない（overlay も CI の確かめも通らない）。
+- デプロイは`pnpm deploy:prod --env hell-company`（`--env=hell-company`も同じ）。`wrangler deploy --env hell-company`を直接打たない（overlay も CI の確かめも通らない）。流れは地獄のICT と同じ（「デプロイの流れ」）で、次の4点だけが違う。
+  - 読む設定は`.deploy.hell-company.env`（下）で、`.deploy.env`は読まない。シェルに残った`HELL_ICT_PROD_URL`・`HELL_ICT_SCENARIO_DIR`・`HELL_ICT_SCENARIO_REF`・`HELL_ICT_EXPECTED_SCENARIO`も使わない。
+  - 重ねるシナリオは、シナリオの repo の`scenarios/hell-company`。
+  - overlay したシナリオの id が`HELL_ICT_EXPECTED_SCENARIO`と違えば、`pnpm install`より前に止まる。
+  - wrangler へ`--env=hell-company`を渡し、smoke は`.deploy.hell-company.env`の URL を見る。
+- `pnpm deploy:prod`の引数は`--env <名前>`だけである。知らない引数、名前の無い`--env`、`wrangler.jsonc`に無い env 名は、設定ファイルも gh も読まずに止まる（終了コード 2）。読み飛ばして地獄のICT へ出さないため。
+
+体験版の設定は、リポジトリ直下の`.deploy.hell-company.env`に書く（`.gitignore`の`.deploy.*.env`で除外してあるのでコミットされない）。URL は Worker のもので、secret は書かない（secret は手順4で Cloudflare 側に登録する）。
+
+```sh
+HELL_ICT_PROD_URL=https://<hell-company の URL>
+HELL_ICT_SCENARIO_DIR=/path/to/hell-ict-scenario
+# 必須。出すシナリオの id（scenarios/hell-company の scenario.ts の scenarioId）。
+HELL_ICT_EXPECTED_SCENARIO=<体験版のシナリオの id>
+# 任意。取り出すコミット（既定 origin/main）。
+# HELL_ICT_SCENARIO_REF=origin/main
+```
+
+ファイルが無いとき、`HELL_ICT_PROD_URL`・`HELL_ICT_SCENARIO_DIR`・`HELL_ICT_EXPECTED_SCENARIO`のどれかが無いときは、gh の確認より前に止まる。
 
 #### 初めて出すときの手順（どれも外向きの操作なので、1つずつ承認を得てから行う）
 
@@ -358,10 +376,10 @@ Workerの運用値（`EVENT_NO`、`TEAM_MAX`、`ADMIN_TOKEN`など）はCloudfla
    ```
 
    Worker がまだ無いとき、wrangler 4.169.1 の`secret put`は「Worker が無いので作って secret を足すか」と確かめ、何もしない空の Worker（`export default { fetch() {} }`。束縛も migrations も無い）を作ってから登録する（`createDraftWorker`）。最初の確認には yes と答える。secret はデプロイで消えないので、次の初回のデプロイへそのまま引き継がれる。
-5. **初回のデプロイ。** リポジトリ直下で`pnpm deploy:prod --env hell-company`（手順4から続けるなら、先に`cd ../..`で戻る。1-6b のあと。smoke の検査先を体験版の URL にするのも 1-6b で決める）。smoke を手で流し直すときは体験版の URL を明示して渡す——`.deploy.env`を読み込むと`HELL_ICT_PROD_URL`は地獄のICT の URL なので、地獄のICT を検査して通ってしまう。
+5. **初回のデプロイ。** 先に`.deploy.hell-company.env`（「出し先の切り替え方」）を作る。URL は手順4で Worker ができたあと、ダッシュボードの Workers & Pages →`hell-company`で分かる。リポジトリ直下で`pnpm deploy:prod --env hell-company`（手順4から続けるなら、先に`cd ../..`で戻る）。smoke は`.deploy.hell-company.env`の URL を見る。smoke を手で流し直すときは、`.deploy.env`ではなく`.deploy.hell-company.env`を読み込む——`.deploy.env`の`HELL_ICT_PROD_URL`は地獄のICT の URL なので、地獄のICT を検査して通ってしまう。
 
    ```sh
-   HELL_ICT_PROD_URL=https://<hell-company の URL> HELL_ICT_EXPECTED_SCENARIO=<体験版のシナリオの id> bash scripts/smoke-prod.sh
+   (set -a; . ./.deploy.hell-company.env; set +a; bash scripts/smoke-prod.sh)
    ```
 
    新しい Worker には、地獄のICT から引き継いだ migrations（`v1`で`HarnessCounter`を作り、`v2`でそれを消して`TeamRoom`・`RaceLeaderboard`を作る）がまとめて当たる。`HarnessCounter`のクラスはもうコードに無い。これをデプロイが断ったら、`env.hell-company`に`migrations`を書いて上書きする（例: `[{ "tag": "v1", "new_sqlite_classes": ["TeamRoom", "RaceLeaderboard"] }]`）。

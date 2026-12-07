@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # 本番Worker（hell-ict）へ手元からデプロイする。`pnpm deploy:prod` で呼ぶ。
+# `pnpm deploy:prod --env hell-company` は体験版の Worker へ出す（apps/worker/wrangler.jsonc の env。
+# 設定は .deploy.hell-company.env、シナリオは scenarios/hell-company。
+# docs/development-harness.md「体験版の Worker（hell-company）」）。
 #
 # GitHub Actionsからは出さない。本番Workerを書き換えられるCloudflareのトークンを
 # GitHub Secrets（とワークフロー内の第三者Action）に置かないためである（Issue #366）。
@@ -16,13 +19,6 @@
 # （scripts/lib/scenario-overlay.sh）。
 set -euo pipefail
 
-# 引数は受け付けない。出し先は地獄のICT だけで、体験版（--env hell-company）は 1-6b で足す。
-# 読み飛ばすと、体験版を指定したつもりで地獄のICT を書き換えてしまう。
-if [ "$#" -gt 0 ]; then
-  echo "ERROR: 引数は受け付けない（受け取ったもの: $*）。出し先は地獄のICT だけで、--env には未対応。" >&2
-  exit 2
-fi
-
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repo_root}"
 # shellcheck source=scripts/lib/deploy-checks.sh
@@ -30,7 +26,21 @@ source "${repo_root}/scripts/lib/deploy-checks.sh"
 # shellcheck source=scripts/lib/scenario-overlay.sh
 source "${repo_root}/scripts/lib/scenario-overlay.sh"
 
-load_deploy_env "${repo_root}"
+# 出し先（deploy_env。空は地獄のICT）を、設定ファイルや gh を読むより前に決める。設定ファイルは
+# source で読むので、そこで書き換えられないよう readonly にする。
+parse_deploy_args "$@"
+readonly deploy_env
+# 残った HELL_ICT_SCENARIO_SUBDIR は、設定ファイルを読む前（シェル）と後（設定ファイル）の両方で見る。
+check_scenario_subdir "${deploy_env}"
+if [ -z "${deploy_env}" ]; then
+  load_deploy_env "${repo_root}"
+  scenario_subdir=""
+else
+  load_named_deploy_env "${repo_root}" "${deploy_env}"
+  scenario_subdir="scenarios/${deploy_env}"
+  echo "env: ${deploy_env}（シナリオ ${scenario_subdir}、${HELL_ICT_PROD_URL}）"
+fi
+check_scenario_subdir "${deploy_env}"
 # public 側の content はダミーなので、本物のシナリオ（private repo）を overlay してから出す。
 # 取り出すのはシナリオの repo の push 済みのコミット（既定 origin/main）。
 require_scenario_dir
@@ -51,9 +61,10 @@ scenario_tmp="$(mktemp -d)"
 trap 'tmp_ok=0; remove_scenario_tmp "${scenario_tmp}" || tmp_ok=1
   cd "${repo_root}" && remove_deploy_worktree "${deploy_dir}"; [ "${tmp_ok}" = 0 ] || exit 1' EXIT
 add_deploy_worktree "${deploy_dir}" "${target}"
-scenario_commit="$(export_scenario_ref "${HELL_ICT_SCENARIO_DIR}" "${scenario_ref}" "${scenario_tmp}")"
+scenario_commit="$(export_scenario_ref "${HELL_ICT_SCENARIO_DIR}" "${scenario_ref}" "${scenario_tmp}" "${scenario_subdir}")"
 apply_scenario_overlay "${deploy_dir}" "${scenario_tmp}" "${scenario_commit}"
 scenario_id="$(scenario_id_of "${deploy_dir}")"
+[ -z "${deploy_env}" ] || check_expected_scenario "${scenario_id}" "${HELL_ICT_EXPECTED_SCENARIO}"
 echo "scenario: ${scenario_commit}（${scenario_id}、${scenario_ref}）"
 cd "${deploy_dir}"
 
@@ -66,10 +77,10 @@ pnpm test:worker
 # 配信するVueアプリ・画像・ダッシュボードを apps/worker/public/ へ生成する。
 # wrangler.jsoncのassets.directoryがこのディレクトリを指している。
 pnpm build:testplay
-# 出し先は地獄のICT（wrangler.jsonc のトップレベル）に固定する。--env= は指定なしと同じに
-# 解決し、環境変数 CLOUDFLARE_ENV より優先する。シェルに CLOUDFLARE_ENV=hell-company が
-# 残っていても体験版の Worker へ出さないため（smoke は地獄のICT の URL を見るので気づけない）。
-(cd apps/worker && pnpm exec wrangler deploy --env=)
+# 出し先は引数で決めた env に固定する。指定なしは --env=（指定なしと同じに解決する）で
+# 地獄のICT（wrangler.jsonc のトップレベル）。--env は環境変数 CLOUDFLARE_ENV より優先するので、
+# シェルに CLOUDFLARE_ENV が残っていても別の Worker へ出さない（smoke は選んだ出し先の URL を見るので気づけない）。
+(cd apps/worker && pnpm exec wrangler deploy "--env=${deploy_env}")
 
 # 出したのと同じ版の smoke で確かめる。載ったシナリオが overlay したものかも見る。
 HELL_ICT_EXPECTED_SCENARIO="${scenario_id}" bash scripts/smoke-prod.sh
