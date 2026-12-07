@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { LAST_STAGE_POSITION } from "../game/stage-order.js";
 import { inboxMailIdSchema, inboxStateSchema } from "../stages/inbox.js";
 import { stage1MailIdSchema, stage1StateSchema } from "../stages/s1.js";
 import { stage2GridSchema } from "../stages/s2-table.js";
@@ -16,22 +15,30 @@ import {
   gameStateSchema,
   gameStateShapeSchema,
 } from "./game.js";
+import { FIRST_GAME_STAGE, isStageInPlay, LAST_STAGE_POSITION } from "./stage-order.js";
 import { commandIdSchema, resetGenerationSchema } from "./team-state.js";
 
 /** Stages a team enters by `advance` (the Prologue is where it starts). */
 const enteredStageIdSchema = gameStageIdSchema.exclude(["prologue"]);
 
-/** Every stage entered is behind or at the current one, and the current one has its entry. */
+/**
+ * Every stage entered is in play and behind or at the current one, and the current one has its
+ * entry (but the first stage: a team starts there without entering it).
+ */
 const entriesMatchStage = (state: {
   game: { stage: z.infer<typeof gameStageIdSchema> };
   enteredAt: Partial<Record<z.infer<typeof enteredStageIdSchema>, string>>;
 }): boolean => {
+  if (!isStageInPlay(state.game.stage)) return false;
   const current = gameStagePosition(state.game.stage);
   const behind = enteredStageIdSchema.options.every(
-    (stage) => state.enteredAt[stage] === undefined || gameStagePosition(stage) <= current,
+    (stage) =>
+      state.enteredAt[stage] === undefined ||
+      (isStageInPlay(stage) && gameStagePosition(stage) <= current),
   );
   return (
-    behind && (state.game.stage === "prologue" || state.enteredAt[state.game.stage] !== undefined)
+    behind &&
+    (state.game.stage === FIRST_GAME_STAGE || state.enteredAt[state.game.stage] !== undefined)
   );
 };
 

@@ -1,4 +1,4 @@
-import { gameStagePosition, TRAP_STAGE_IDS } from "../schemas/game.js";
+import { gameStagePosition, isTrapStage, TRAP_STAGE_IDS } from "../schemas/game.js";
 import type {
   AdvanceCommand,
   CompletePenaltyCommand,
@@ -12,7 +12,7 @@ import type {
   JudgedStageId,
   RecordJudgementCommand,
 } from "../schemas/game.js";
-import { isTrapStage } from "./stage-order.js";
+import { FIRST_GAME_STAGE, isStageInPlay } from "../schemas/stage-order.js";
 
 export interface GameCommandResult {
   state: GameState;
@@ -33,7 +33,7 @@ const applied = (state: GameState, events: GameEvent[]): Transition => ({
 const rejected = (reason: GameRejectionReason): Transition => ({ ok: false, reason });
 
 export const initialGameState = (): GameState => ({
-  stage: "prologue",
+  stage: FIRST_GAME_STAGE,
   clearedAt: {},
   penalties: { s3: "none", s5: "none" },
   processedCommandIds: [],
@@ -46,6 +46,7 @@ const isPenaltyInProgress = (state: GameState): boolean =>
 const isCleared = (state: GameState, stage: GameStageId): boolean =>
   stage !== "final" && state.clearedAt[stage] !== undefined;
 
+/** A stage out of play is never the team's stage, so a judgement on it is a mismatch. */
 const judgementBlocker = (state: GameState, stage: JudgedStageId): GameRejectionReason | null => {
   if (stage !== state.stage) return "stage-mismatch";
   if (isPenaltyInProgress(state)) return "penalty-in-progress";
@@ -84,11 +85,13 @@ const recordJudgement = (
 };
 
 /**
- * Only one step forward from the current, cleared stage. The penalty check comes before the
- * clear check so that the caller learns the real reason (Issue #92).
+ * Only one step forward in play order from the current, cleared stage. A stage out of play has
+ * no place in the order to step to, so going there skips the order. The penalty check comes
+ * before the clear check so that the caller learns the real reason (Issue #92).
  */
 const advanceBlocker = (state: GameState, command: AdvanceCommand): GameRejectionReason | null => {
   if (command.from !== state.stage) return "stage-mismatch";
+  if (!isStageInPlay(command.to)) return "skip-forbidden";
   const step = gameStagePosition(command.to) - gameStagePosition(command.from);
   if (step < 1) return "not-forward";
   if (step > 1) return "skip-forbidden";
