@@ -20,7 +20,6 @@ allowBuilds:
   workerd: true
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-types@5.20260820.1"
-  - vite@8.2.2
 patchedDependencies:
   # macOSの製品版Chrome（PLAYWRIGHT_CHANNEL=chrome）は、Chromeのstdoutを GoogleUpdater に、
   # stderrを chrome_crashpad_handler に引き継がせる。Chrome終了後もこれらが居残るため "close"
