@@ -17,6 +17,9 @@ const dashboardHtml = readFileSync(
 const BASE = "http://dashboard.test";
 const PUBLIC_ID = "0a1b2c3d";
 
+/** The course GET /api/progress/stops returns under the full play order. */
+const COURSE = { stops: ["Prologue", "S1", "S2", "S3", "S4", "S5", "S6", "Final"], goalPos: 7 };
+
 const summary = {
   teams: [
     {
@@ -37,6 +40,10 @@ const openDashboard = async (page: Page, hash: string, reset: ResetStub): Promis
     const url = new URL(route.request().url());
     if (url.pathname === "/dashboard.html") {
       await route.fulfill({ contentType: "text/html; charset=utf-8", body: dashboardHtml });
+      return;
+    }
+    if (url.pathname === "/api/progress/stops") {
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(COURSE) });
       return;
     }
     if (url.pathname === "/api/progress/summary") {

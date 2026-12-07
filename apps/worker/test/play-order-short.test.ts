@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { recordGameProgress } from "../src/progress.js";
+import { progressStopsSchema } from "../src/progress-stops.js";
 import { advance, applied, CLEAR, command, POLITE_REPLY, send } from "./game-command-support.js";
 import { clock } from "./game-support.js";
 import { get, postJson } from "./support.js";
@@ -117,6 +118,17 @@ describe("進捗の停留所（短い並び）", () => {
       [ids[1], 2],
       [ids[2], 2],
     ]);
+  });
+});
+
+describe("GM の画面が読む停留所（GET /api/progress/stops、短い並び）", () => {
+  it("停留所の名前は並びの順で、ゴールは最後の位置", async () => {
+    const response = await get("/api/progress/stops");
+    expect(response.status).toBe(200);
+    expect(progressStopsSchema.parse(await response.json())).toEqual({
+      stops: ["Prologue", "S2", "S3", "Final"],
+      goalPos: 3,
+    });
   });
 });
 

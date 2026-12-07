@@ -63,6 +63,7 @@ import {
 import type { RequestScope } from "./http.js";
 import { aiRouteStatus, createAiGateway, sharedAiRouteState } from "./ai-failover.js";
 import { handleProgressPost, handleProgressSummary } from "./progress.js";
+import { handleProgressStops } from "./progress-stops.js";
 import { RaceLeaderboard } from "./race-leaderboard.js";
 import { handleSoundRequest, SOUNDS_PATH_PREFIX } from "./sounds.js";
 import { handleStageChatMessage } from "./stage-chat.js";
@@ -525,6 +526,7 @@ const handleGet = (request: Request, env: Env, url: URL): Promise<Response> => {
   if (url.pathname.startsWith(SOUNDS_PATH_PREFIX))
     return handleSoundRequest(env.SOUNDS, url.pathname);
   if (url.pathname === "/api/progress/summary") return handleProgressSummary(env, url);
+  if (url.pathname === "/api/progress/stops") return Promise.resolve(handleProgressStops());
   // GM系のGET（デブリーフィングの集計）。POSTと同じく、トークンを通していない相手には404。
   if (url.pathname.startsWith("/api/gm/")) return handleGmGet(request, env, url);
   if (url.pathname.startsWith("/api/teams/")) return handleTeamGet(request, env, url);
