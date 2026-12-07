@@ -14,3 +14,4 @@ export * from "./scenario.js";
 export * from "./rules.js";
 export * from "./opening.js";
 export * from "./steps.js";
+export * from "./protected-data.js";

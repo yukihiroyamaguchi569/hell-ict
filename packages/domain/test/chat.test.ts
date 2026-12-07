@@ -10,7 +10,8 @@ import {
   redactSnapshotPii,
 } from "../src/chat.js";
 import { CHAT_MESSAGE_MAX_CHARS, chatMessageSchema } from "../src/schemas/chat.js";
-import { detectPii, PII_REDACTION, stage5Patient } from "../src/pii.js";
+import { detectPii, PII_REDACTION } from "../src/pii.js";
+import { stage5Patient } from "../src/stages/s5.js";
 
 const mainThreadId = "00000000-0000-4000-8000-000000000001";
 const otherThreadId = "00000000-0000-4000-8000-000000000002";

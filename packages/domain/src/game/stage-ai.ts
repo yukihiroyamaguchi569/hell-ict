@@ -1,5 +1,5 @@
 import type { ChatSnapshot, ChatThread, PromptProfile } from "../schemas/chat.js";
-import type { GameStageId } from "../schemas/game.js";
+import type { GameStageId, TrapStageId } from "../schemas/game.js";
 import type { StageAi, StageChatCommand } from "../schemas/stage-chat.js";
 import type { TeamGameState } from "../schemas/team-game.js";
 import { judgeStage1DraftRequest } from "../stages/s1.js";
@@ -18,12 +18,22 @@ import { buildStage1DraftText } from "../stages/s1-draft.js";
  * - `s1DraftLive`: the draft of Stage 1 uses the "s1" system prompt.
  *
  * `thread` null is the main conversation. `live` is the one command that reaches the AI in this
- * stage, with its system prompt; `null` when nothing does.
+ * stage, with its system prompt; `null` when nothing does. `blockedIsTrap` marks a stage where a
+ * send stopped by the pre-send PII gate springs the stage's trap (Stage 5); only a trap stage
+ * may carry it, which the type of the table below enforces.
  */
 export interface StageAiPlan {
   thread: string | null;
   live: { command: StageChatCommand["type"]; profile: PromptProfile } | null;
+  blockedIsTrap?: true;
 }
+
+/** The plan of each stage. A stage that has no trap cannot mark a blocked send as one. */
+type StageAiTable = {
+  readonly [Stage in GameStageId]:
+    | (Stage extends TrapStageId ? StageAiPlan : Omit<StageAiPlan, "blockedIsTrap">)
+    | null;
+};
 
 const STAGE_AI = {
   prologue: null,
@@ -31,10 +41,14 @@ const STAGE_AI = {
   s2: { thread: "Stage 2", live: null },
   s3: { thread: "Stage 3", live: { command: "stage-message", profile: "s3" } },
   s4: { thread: "Stage 4", live: { command: "stage-message", profile: "default" } },
-  s5: { thread: "Stage 5", live: { command: "stage-message", profile: "default" } },
+  s5: {
+    thread: "Stage 5",
+    live: { command: "stage-message", profile: "default" },
+    blockedIsTrap: true,
+  },
   s6: { thread: "Stage 6", live: null },
   final: null,
-} as const satisfies Record<GameStageId, StageAiPlan | null>;
+} as const satisfies StageAiTable;
 
 export const stageAiPlan = (stage: GameStageId): StageAiPlan | null => STAGE_AI[stage];
 

@@ -17,7 +17,8 @@ import { INBOX_LIMIT_MS, INBOX_REPLY_REJECT_REASONS } from "../../src/stages/inb
 import { STAGE1_REPLY_REJECT_REASONS } from "../../src/stages/s1.js";
 import { STAGE2_DEADLINE_MS } from "../../src/stages/s2.js";
 import { S6_MAIL_PARAGRAPHS } from "../../src/stages/s6.js";
-import { redactPii, stage5Patient } from "../../src/pii.js";
+import { redactPii } from "../../src/pii.js";
+import { stage5Patient } from "../../src/stages/s5.js";
 import { GAME_REJECTION_REASONS } from "../../src/schemas/game.js";
 import {
   at,

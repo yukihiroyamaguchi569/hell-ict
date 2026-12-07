@@ -133,7 +133,8 @@ export class StageChatIntake {
 
   /**
    * 送信前PIIゲートで止めた送信。旧経路と同じく枠を1つ消費する（連投で活動ログを増やせない
-   * ように）。Stage 5では、同じ操作で罠（罰の開始）をゲーム状態へ確定させる——画面の申告を
+   * ように）。止めたら罠のステージ（ステージのAIの設定の blockedIsTrap。いまは Stage 5）では、
+   * 同じ操作で罠（罰の開始）をゲーム状態へ確定させる——画面の申告を
    * 待たないので、OpenAIへ何も送らないことと罰の開始が同じサーバの判断で揃う。罠はSV1の
    * `s5.check-ai-message`と同じ判定・同じ台帳を通るので、同じcommandIdの再送で二度踏まない。
    * 罠は枠の判定より先に確定させる——枠を使い切った後に個人情報を送ろうとしても、罰は始まる。
@@ -144,7 +145,7 @@ export class StageChatIntake {
     gate: BeginChatMessageGate,
     text: string,
   ): BeginStageChatOutcome {
-    if (state.game.stage === "s5") {
+    if (stageAiPlan(state.game.stage)?.blockedIsTrap === true) {
       const store = new GameStore(this.context.storage, this.context.readGeneration());
       const trap = store.apply(
         {
