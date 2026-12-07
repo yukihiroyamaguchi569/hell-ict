@@ -1,7 +1,7 @@
 import {
-  GAME_STAGE_IDS,
   gameStagePosition,
   gameViewResponseSchema,
+  PLAY_ORDER,
   type GameStageId,
 } from "../../packages/domain/src/index.js";
 
@@ -38,10 +38,12 @@ const teamState = (stage: GameStageId, cleared: boolean, base: number) => {
     new Date(base - 30 * 60_000 + minutes * 60_000).toISOString();
   const raceStart = base - RACE_STARTED_AGO_MS;
   const position = gameStagePosition(stage);
-  const behind = GAME_STAGE_IDS.filter(
+  const behind = PLAY_ORDER.filter(
     (id) => id !== "final" && (gameStagePosition(id) < position || (cleared && id === stage)),
   );
-  const entered = PLAYED.filter((id) => gameStagePosition(id) <= position);
+  const entered = PLAY_ORDER.filter(
+    (id) => id !== "prologue" && id !== "final" && gameStagePosition(id) <= position,
+  );
   const s1Cleared = behind.includes("s1");
   return {
     game: {

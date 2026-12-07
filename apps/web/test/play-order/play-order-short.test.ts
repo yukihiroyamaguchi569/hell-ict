@@ -1,0 +1,73 @@
+import { stageEntryBands } from "@hell-ict/content";
+import type { GameEvent } from "@hell-ict/domain";
+import { describe, expect, it, vi } from "vitest";
+import { effectScope } from "vue";
+
+import { BAND_HOLD_MS, useRedBand } from "../../src/composables/use-red-band.js";
+import { shellFacts, shellView } from "../../src/shell/shell-view.js";
+import { FakeScheduler, START_MS } from "../fakes.js";
+import { advanceFromClearedPrologue, instant, viewWith } from "./play-order-cases.js";
+
+/** A scenario without Stage 1 and the stages after Stage 3. */
+const steps = vi.hoisted(() => ["prologue", "s2", "s3", "final"] as const);
+
+vi.mock("@hell-ict/content", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  scenarioSteps: steps,
+}));
+
+const S2_ENTERED_MS = START_MS + 60_000;
+const inS2 = viewWith({ stage: "s2" }, { enteredAt: { s2: instant(S2_ENTERED_MS) } });
+
+describe("短い並び（Stage 1 を外す）: 着任のあと", () => {
+  it("着任をクリアしたら advance {prologue→s2} を1回送り、Stage 2 に入る", async () => {
+    const { commands, stage } = await advanceFromClearedPrologue();
+    expect(commands.filter((command) => command.type === "advance")).toMatchObject([
+      { from: "prologue", to: "s2" },
+    ]);
+    expect(stage).toBe("s2");
+  });
+});
+
+describe("短い並び: 赤い帯", () => {
+  it("着任から Stage 2 に入ったら Stage 2 の帯を出す", () => {
+    const scheduler = new FakeScheduler();
+    let listener: (events: readonly GameEvent[]) => void = () => undefined;
+    const scope = effectScope();
+    const band = scope.run(() =>
+      useRedBand({
+        scheduler,
+        subscribe: (heard) => {
+          listener = heard;
+          return () => undefined;
+        },
+        onShow: () => undefined,
+      }),
+    );
+    listener([
+      { type: "stage-cleared", stage: "prologue", at: instant(START_MS) },
+      { type: "stage-entered", stage: "s2", at: instant(START_MS) },
+    ]);
+    expect(band?.phase.value).toBe("in");
+    expect(band?.text.value).toBe(stageEntryBands.s2);
+    scheduler.advanceBy(BAND_HOLD_MS.s2);
+    expect(band?.phase.value).toBe("out");
+    scope.stop();
+  });
+});
+
+describe("短い並び: 右ペイン", () => {
+  it("Stage 2 は着任の直後でも、クリアまで AI を畳んでおく", () => {
+    expect(shellView(shellFacts(inS2, null)).right).toBe("collapsed");
+    const cleared = viewWith(
+      { stage: "s2", clearedAt: { prologue: instant(START_MS), s2: instant(S2_ENTERED_MS) } },
+      { enteredAt: { s2: instant(S2_ENTERED_MS) } },
+    );
+    expect(shellView(shellFacts(cleared, null)).right).toBe("shown");
+  });
+
+  it("Stage 3 と Final はいつもどおり", () => {
+    expect(shellView(shellFacts(viewWith({ stage: "s3" }), null)).right).toBe("shown");
+    expect(shellView(shellFacts(viewWith({ stage: "final" }), null)).right).toBe("hidden");
+  });
+});

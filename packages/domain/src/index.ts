@@ -374,7 +374,13 @@ export {
 } from "./game/team-game.js";
 export type { TeamGameNow, TeamGameResult } from "./game/team-game.js";
 export { HANDOVER_STAGE_IDS, teamGameScene } from "./game/scene.js";
-export { LAST_STAGE_POSITION } from "./schemas/stage-order.js";
+export {
+  FIRST_GAME_STAGE,
+  isStageInPlay,
+  LAST_STAGE_POSITION,
+  nextGameStage,
+  PLAY_ORDER,
+} from "./schemas/stage-order.js";
 export type { PlayedStageId, SceneFacts, TeamGameScene, TeamGameSceneKind } from "./game/scene.js";
 export {
   countStage3TrapJudgements,
