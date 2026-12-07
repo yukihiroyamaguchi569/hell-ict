@@ -1,6 +1,7 @@
 import {
   gameStagePosition,
   gameViewResponseSchema,
+  isStageInPlay,
   PLAY_ORDER,
   type GameStageId,
 } from "../../packages/domain/src/index.js";
@@ -29,6 +30,10 @@ export const serverNow = (): number => Date.now() + SERVER_AHEAD_MS;
 
 export const PLAYED = ["s1", "s2", "s3", "s4", "s5", "s6"] as const;
 
+/** Where `id` is in play order, or `null` for a stage out of play (its state stays initial). */
+const positionInPlay = (id: GameStageId): number | null =>
+  isStageInPlay(id) ? gameStagePosition(id) : null;
+
 /**
  * A team on `stage`, with every stage behind it cleared as the server writes it. `base` is the
  * server's time when the fake game was set up.
@@ -45,11 +50,14 @@ const teamState = (stage: GameStageId, cleared: boolean, base: number) => {
     (id) => id !== "prologue" && id !== "final" && gameStagePosition(id) <= position,
   );
   const s1Cleared = behind.includes("s1");
+  const s2At = positionInPlay("s2");
+  const s3At = positionInPlay("s3");
+  const s3Behind = s3At !== null && position > s3At;
   return {
     game: {
       stage,
       clearedAt: Object.fromEntries(behind.map((id, i) => [id, at(i + 1)])),
-      penalties: { s3: position > gameStagePosition("s3") ? "done" : "none", s5: "none" },
+      penalties: { s3: s3Behind ? "done" : "none", s5: "none" },
     },
     startedAt: at(0),
     enteredAt: Object.fromEntries(entered.map((id, i) => [id, at(i + 1)])),
@@ -66,10 +74,10 @@ const teamState = (stage: GameStageId, cleared: boolean, base: number) => {
       status: s1Cleared ? { phase: "cleared", result: "manual" } : { phase: "playing" },
     },
     s2:
-      position >= gameStagePosition("s2")
+      s2At !== null && position >= s2At
         ? { startedAt: base - S2_STARTED_AGO_MS, addendumTakenAt: null }
         : null,
-    s3: { trapJudgements: position > gameStagePosition("s3") ? 1 : 0 },
+    s3: { trapJudgements: s3Behind ? 1 : 0 },
     s4: { summaryAccepted: false },
     s6: { promptLog: [], candidates: [] },
   };
