@@ -22,8 +22,10 @@ export const replySchema = viewSchema.extend({
   status: z.enum(["applied", "rejected", "duplicate"]),
   reason: z.string().optional(),
   events: z.array(eventSchema).optional(),
-  judgement: z.unknown(),
-  original: z.object({ events: z.array(eventSchema), judgement: z.unknown() }).optional(),
+  judgement: z.unknown().optional(),
+  original: z
+    .object({ events: z.array(eventSchema), judgement: z.unknown().optional() })
+    .optional(),
 });
 
 export type Reply = z.infer<typeof replySchema>;
