@@ -482,6 +482,7 @@
         };
 
         const renderLegend = () => {
+          legend.textContent = "";
           course.stops.forEach((label, index) => {
             if (index > 0) legend.appendChild(el("span", "legend-arrow", "›"));
             legend.appendChild(el("span", "chip " + stopClass(index), label));
@@ -764,6 +765,8 @@
             .join(":");
         };
 
+        // Until the stops arrive the legend says so (the stops come from the Worker).
+        legend.textContent = "停留所を取得中…";
         render({ teams: [] });
         window.addEventListener("resize", layoutTiles);
         tickClock();
