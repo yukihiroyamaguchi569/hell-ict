@@ -293,12 +293,15 @@ esac
 EOF
 chmod +x "${flow_bin}"/*
 
+# $1 はシナリオ役の中身。残りは deploy-prod.sh へ渡す環境変数（KEY=VALUE）。
 run_flow() {
+  local scenario="$1"
+  shift
   rm -rf "${flow}/scenario" "${flow}/scenario.git"
-  flow_repo "${flow}/scenario" "$1"
+  flow_repo "${flow}/scenario" "${scenario}"
   : >"${flow_calls}"
   (cd "${flow}/public" && env -u HELL_ICT_PROD_URL -u HELL_ICT_SCENARIO_DIR -u HELL_ICT_SCENARIO_REF \
-    PATH="${flow_bin}:${PATH}" bash scripts/deploy-prod.sh 2>&1)
+    -u CLOUDFLARE_ENV PATH="${flow_bin}:${PATH}" ${1+"$@"} bash scripts/deploy-prod.sh 2>&1)
 }
 real_scenario="
   flow_put packages/content/src/scenario.ts 'export const scenarioId = \"real-1\";'
@@ -315,12 +318,21 @@ pnpm test:content @ real stage1
 pnpm test:domain @ real stage1
 pnpm test:worker @ real stage1
 pnpm build:testplay @ real stage1
-pnpm exec wrangler deploy @ real stage1"
+pnpm exec wrangler deploy --env= @ real stage1"
 if out="$(run_flow "${real_scenario}")" && [ "$(cat "${flow_calls}")" = "${expected_calls}" ] &&
   grep -qF "（real-1、origin/main）" <<<"${out}" && grep -qF "health ok" <<<"${out}" && flow_clean; then
   ok "デプロイ: overlay した中身で検査・build・deploy・smoke を順に流し、跡を残さない"
 else
   ng "デプロイ: overlay した中身で検査・build・deploy・smoke を順に流し、跡を残さない（${out:-}）"
+fi
+
+# シェルに CLOUDFLARE_ENV（例 hell-company）が残っていても、地獄のICT（指定なし）へ出す。
+# wrangler は --env を CLOUDFLARE_ENV より優先し、--env= は指定なしと同じに解決する。
+if out="$(run_flow "${real_scenario}" CLOUDFLARE_ENV=hell-company)" &&
+  [ "$(grep 'wrangler deploy' "${flow_calls}")" = "pnpm exec wrangler deploy --env= @ real stage1" ]; then
+  ok "デプロイ: CLOUDFLARE_ENV=hell-company が残っていても wrangler へ --env= を渡す"
+else
+  ng "デプロイ: CLOUDFLARE_ENV=hell-company が残っていても wrangler へ --env= を渡す（$(cat "${flow_calls}") ${out:-}）"
 fi
 
 expect_flow_stop() {
