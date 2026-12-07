@@ -35,75 +35,124 @@
 | Stage 6 | 画像づくり | `image-make` |
 | Final | ゴールとひとこと | `goal` |
 
-## 3. シナリオの形（案。段階 1 の PR で確定する）
+## 3. シナリオの形
+
+2 回に分けて変える。段階 1 は「いまの 8 つから選んで並べる」まで。同じミニゲームを別の教材で 2 回使えるのは段階 2 から。
+
+### 3.1 段階 1 の形（確定）
 
 ```ts
-// packages/content: one scenario = one ordered list of steps.
-export const scenario = {
-  id: "dummy",
-  steps: [
-    { id: "arrival", game: "inbox", config: arrivalConfig },
-    { id: "ledger", game: "table-cleanup", config: ledgerConfig },
-    { id: "rules", game: "source-check", config: rulesConfig },
-    { id: "goal", game: "goal", config: goalConfig },
-  ],
-  // Names, phone numbers etc. that the pre-send gate and the masking look for.
-  // Today these are built from Stage 5's material; they move to the scenario.
-  protectedData: protectedData,
-  // Optional decorations of the shell (fever meter, handover notes, red band).
-  decorations: {},
-} satisfies Scenario;
+// packages/content/src/schemas.ts: every stage the engine knows. The single source;
+// packages/domain re-exports it as GAME_STAGE_IDS.
+export const STAGE_CATALOG = ["prologue", "s1", "s2", "s3", "s4", "s5", "s6", "final"] as const;
+
+// packages/content/src/steps.ts (new; a scenario replaces it): the stages in play, in play order.
+export const scenarioSteps = [
+  "prologue", "s1", "s2", "s3", "s4", "s5", "s6", "final",
+] as const satisfies readonly StageCatalogId[];
 ```
 
-- 順位（`pos`）は「リストの何番目か」。進捗の画面、順位、集計の SQL、GM の画面は、リストの長さとステップの名前をシナリオから読む
-- ステップの `config` は、そのミニゲームの `configSchema` で実行時に検証する。型は schema から推論する
-- シナリオの overlay（`scripts/lib/scenario-overlay.sh`）は、いまは `packages/content/src/*.ts` を 1 つ残らず置き換える決まり。ステップごとのファイルを置けるよう、決まりを「`scenario.ts` が export する `scenario` が検証を通ること」に替える
+- 並びの決まり（`scenarioStepsSchema` が実行時に確かめ、合わなければ起動もデプロイも止まる）
+  - カタログにある id だけ。同じ id は 1 回まで
+  - 最初は `prologue`（着任。チームの開始がここにある）、最後は `final`（ゴール。入った時刻がゴールの時刻）
+- 順位（`pos`）は「`scenarioSteps` の何番目か」。最後の位置、次のステージ、状態の不変条件（うしろは全部クリア済み、など）は、すべてこの並びから導く。並びに無いステージにいる状態は schema が拒む
+- ステージ id を型として使う所（`GameStageId`）はカタログのままにし、状態の形・API・保存の形は変えない。並びに無いステージの欄は初期値のまま残るだけ
+- 順番に結びついた飾りは、当たるステージが並びにあるときだけ出す（引き継ぎメモ、入場の赤い帯、共有フォルダの中身）。キーは今のままステージ id
+- レースの時計は「着任の次のステージが始まった時刻」から数える（いまは Stage 1 の開始に決め打ち）。いまのシナリオでは同じ時刻になる
+- 伏せ字と送信前の検査が探す個人情報の一覧は、Stage 5 の教材から直接作るのをやめ、content の `protectedData`（シナリオ全体の設定）から読む。いまのシナリオは Stage 5 の教材から `protectedData` を組み立てるので、検知する語は変わらない
+- 「AI への送信を止めたら罠」は、ステージ id（`s5`）の決め打ちをやめ、ステージの AI の設定（`STAGE_AI`）の印で決める
+- 表彰の集計（`apps/worker/aggregation/*.sql`、`debrief.ts`）は、いまのシナリオ専用のまま残す。ほかのシナリオでは「このシナリオには集計が無い」と返す
+- overlay の決まり（public 側の `packages/content/src/*.ts` を 1 つ残らず置き換える）は変えない。`steps.ts` が増えるので、本物のシナリオにも同じファイルを足す
 
-## 4. ミニゲームの形（案。段階 2 の最初の PR で確定する）
+確かめ方: 並びを短くした・入れ替えたシナリオを、テストの中で content の `steps.ts` を差し替えて作り（vitest のモジュールの差し替え。content は overlay で入れ替わる境界なので、本番コードに分岐は足さない）、状態遷移・順位・不変条件・Worker の進捗が通ることを確かめる。
+
+### 3.2 段階 2 の形（案。段階 2b の最初の PR で確定する）
 
 ```ts
-// packages/domain: what every mini-game gives the engine. Pure functions only.
-export interface Minigame<Config, State, Command> {
-  readonly id: MinigameId;
-  readonly configSchema: z.ZodType<Config>;
+// packages/content/src/steps.ts
+export const scenarioSteps = [
+  { id: "arrival", game: "inbox", config: arrivalConfig },
+  { id: "ledger", game: "table-cleanup", config: ledgerConfig },
+  { id: "rules", game: "source-check", config: rulesConfig },
+  { id: "goal", game: "goal", config: goalConfig },
+] as const satisfies readonly ScenarioStep[];
+```
+
+- ステップの `config` は、そのミニゲームの `configSchema` で実行時に検証する。型は schema から推論する
+- 状態・順位・記録のキーは、ステージ id からステップの id に替わる（4 章）。ここで保存の形が変わる
+- content のファイルは、ステージごと（`stage3.ts`）からステップごとに替わる。overlay の決まりは「`scenarioSteps` が検証を通ること」に替える
+
+## 4. ミニゲームの形（段階 2a で確定する形）
+
+いまのルール側は 2 層になっている。下の層（`game/apply-game-command.ts`）は、判定の結果（合格・差し戻し・罠）を受けて進行だけを決める共通の状態機械で、ステージの中身を知らない。上の層（`game/team-game.ts`）が、ステージごとの操作を 1 つずつ手で書いている。ミニゲームの形は、この上の層の 1 ステージ分を切り出したもの。
+
+```ts
+// packages/domain/src/minigames/minigame.ts
+export interface Minigame<State, Command extends { type: string }> {
+  readonly kind: MinigameKind; // "inbox" | "reply-rush" | "table-cleanup" | ...
+  /** A trap game: the engine keeps a penalty for the step and pins the team while it runs. */
+  readonly hasTrap: boolean;
   readonly stateSchema: z.ZodType<State>;
   readonly commandSchema: z.ZodType<Command>;
-  /** A trap stage: the engine keeps a penalty for the step and pins the team while it runs. */
-  readonly hasTrap: boolean;
-  start(config: Config, now: GameInstant): State;
-  apply(state: State, command: Command, context: StepContext<Config>): StepResult<State>;
-  /** How the AI pane behaves in this step (live or scripted, which system prompt, the gate). */
-  ai(config: Config, state: State): StepAiPlan;
-  /** The next instant at which the engine must wake the step (a deadline), if any. */
-  settleAt?(config: Config, state: State): GameInstant | null;
+  /** The step's state when the team is created (e.g. `null` until the step is started). */
+  initialState(): State;
+  /** Pure. Reads the step's own state and the clock; never the engine's or another step's. */
+  handle(step: StepView<State>, command: Command): StepOutcome<State>;
+  /** How the AI pane behaves in this step (live or scripted, system prompt, "blocked = trap"). */
+  readonly ai: StepAiPlan;
+  /** What of a command goes to the activity log (ids and lengths, masked text). */
+  logEntry(command: Command): StepLogEntry | null;
 }
 
-// The engine only reads the outcome.
-export type StepResult<State> =
-  | { status: "applied"; state: State; judgement?: "pass" | "reject" | "trap"; events: readonly StepEvent[] }
-  | { status: "rejected"; reason: string };
+/** What a mini-game may read. */
+export interface StepView<State> {
+  readonly state: State;
+  readonly now: TeamGameNow;
+  readonly enteredAt: GameInstant | null;
+  readonly penalty: PenaltyStatus; // "none" unless hasTrap
+}
+
+/** What a mini-game may ask the engine to do. The engine decides whether it counts. */
+export type StepOutcome<State> =
+  // Nothing changes. The command may be sent again.
+  | { type: "rejected"; reason: string; detail?: unknown }
+  // The step's own state moves (a start, a reply, a generated candidate). No judgement.
+  | { type: "kept"; state: State; detail?: unknown }
+  // A judge ran. The engine records it (it may refuse: a stale tab, a running penalty).
+  // `recorded` runs only if the engine recorded it, with the events it produced
+  // (Stage 3 counts recorded traps, Stage 4 counts recorded rejects).
+  | {
+      type: "judged";
+      judgement: "pass" | "reject" | "trap";
+      state?: State;
+      detail?: unknown;
+      recorded?: (state: State, events: readonly GameEvent[]) => State;
+    }
+  // The penalty's task is done. The engine ends the penalty if one is running.
+  | { type: "penalty-done"; state?: State; detail?: unknown };
 ```
 
-エンジンの状態は、ステージごとの決まった欄をやめ、ステップの id で引く。
+- エンジンの仕事: いまのステップのミニゲームに操作を渡す前に、共通の検査（そのステップにいるか、もうクリア済みでないか）をする。返ってきた `StepOutcome` を、下の層の `record-judgement`・`complete-penalty` に変える。`advance` はエンジンの操作のまま
+- ミニゲームは、自分の状態と時計だけを読む。ほかのステップの状態、進行の状態、content の別のステージの教材を読まない。ミニゲームどうしは import しない。共有したいもの（伏せ字、締切の猶予）はエンジンか共通の部品に置く
+- 段階 2a（包むだけ）: 上の形を決め、いまの 8 ステージの操作を `handle` に移す。状態の欄（`state.s3` など）、操作の名前（`s3.submit` など）、API、保存の形は変えない。ミニゲームの登録の表は、カタログのステージ id からミニゲームを引く
+- 段階 2b（1 つずつ中を整理）: 判定の値と制限時間を `config` へ、状態を `steps[stepId]` へ、操作の名前をミニゲームの名前（`source-check.submit`）へ移し、操作に `stepId` を足す（同じミニゲームを 2 回使うとき、古いタブの操作が次の回に当たらないようにする）。エンジンの状態は次の形になる
 
 ```ts
-// packages/domain: the engine's state. No stage names.
+// packages/domain: the engine's state after phase 2b. No stage names.
 {
   scenarioId: string,
-  stepIndex: number,
+  stepId: StepId, // where the team is
+  startedAt: GameInstant,
   enteredAt: Record<StepId, GameInstant>,
   clearedAt: Record<StepId, GameInstant>,
-  penalties: Record<StepId, "none" | "in-progress" | "done">, // trap steps only
+  penalties: Record<StepId, PenaltyStatus>, // trap steps only
   steps: Record<StepId, unknown>, // each validated by its mini-game's stateSchema
   processedCommandIds: string[],
 }
 ```
 
-- 操作は `{ type: "step", stepId, command }` の 1 種類に包み、中身はミニゲームの `commandSchema` で検証する。`advance` と罰の完了はエンジンの操作のまま
-- 画面側は、いまの `apps/web/src/stages/stage-module.ts`（`StageModule`・`StageInstance`）を差し込み口として使い続ける。登録の表は「ステージの id」から「ミニゲームの id」で引く形に替える
-- サーバ側の記録（`game-activity.ts` の対応表、`activity-log.ts` のイベント名）は、ミニゲームが返す `events` から作る。ステージ名を並べた表を持たない
-- 個人情報の罠（AI への送信を止めて罠にする）は、`ai()` の返す計画に「止めたら罠」を書けるようにし、`"s5"` の決め打ちをやめる
-- ミニゲームどうしは import しない。共有したいものはエンジンか共通の部品に置く
+- 画面側は、いまの `apps/web/src/stages/stage-module.ts`（`StageModule`・`StageInstance`）を差し込み口として使い続ける。登録の表は、段階 2b でミニゲームの名前から引く形に替える
+- サーバ側の記録（`game-activity.ts` の `STAGE_OF_COMMAND`・`SUBMISSION_READERS`）は、ミニゲームの `logEntry` から作る。ステージ名を並べた表を持たない
 
 ## 5. UI の統一
 
@@ -143,15 +192,29 @@ export type StepResult<State> =
 
 | 段階 | 中身 | PR の目安 |
 |---|---|---|
-| 1. 並びをシナリオへ | 順番、罠の有無、順位の数え方、進捗・集計・GM の画面を、固定の 8 つからシナリオのリストに替える。個人情報の一覧をシナリオの設定へ移す | 4〜5 本 |
-| 2. ミニゲームの形へ | 4 章の形を決め、いまの 8 つを包むだけで載せる（2a）。そのあと 1 つずつ、状態・操作・判定の値を自分のフォルダへ移す（2b） | 9〜10 本 |
+| 1. 並びをシナリオへ | 3.1 の形。順番、順位の数え方、進捗・GM の画面、個人情報の一覧、罠の印 | 6 本 |
+| 2a. ミニゲームの形へ（包むだけ） | 4 章の形を決め、いまの 8 ステージの操作を載せる | 4〜5 本 |
+| 2b. ミニゲームの中の整理 | 判定の値・状態・操作の名前を 1 つずつミニゲームへ移す。3.2 の形 | 8〜9 本 |
 | 3. UI の統一 | 5 章の部品を作り、ミニゲームを 1 つずつ置き換える。各 PR に前後の画像を付ける | 6〜8 本 |
+
+段階 1 の PR（上から順に。1-3 と 1-4 は 1-2 のあとなら並行できる）
+
+| PR | 中身 |
+|---|---|
+| 1-1 | 並び・罠の有無・最後の位置を 1 か所から導く（#55。済み） |
+| 1-2 | content に `STAGE_CATALOG` と `steps.ts` を置き、domain の並びをそこから読む。短い並び・入れ替えた並びのテスト |
+| 1-3 | Worker: 進捗の `pos` と画面の対応、順位、GM の画面（停留所の一覧を API から読む）を並びから導く。集計は今のシナリオ専用と明示する |
+| 1-4 | Web: 枠の決め打ちを並びから導く（レースの時計、右ペイン、ミッションバー、共有フォルダ、引き継ぎメモ、赤い帯） |
+| 1-5 | 個人情報の一覧を `protectedData` へ。「止めたら罠」をステージの AI の設定の印へ |
+| 1-6 | デプロイ: 2 本目のシナリオの置き場と、Worker の名前・D1・R2 を選べるようにする |
 
 - ふるまいを変えない PR（段階 1・2）と、見た目を変える PR（段階 3）は分ける
 - 段階 1・2 の PR は、状態遷移と判定を触るので `監査レーン` のラベルを付ける
 - 各 PR で、いまのシナリオの通しの E2E（`e2e/journey/vue-full-run.spec.ts`）が通ることを確かめる
+- content の形を変える PR（1-2、1-5、2b）は、本物のシナリオ（hell-ict-scenario）の PR と対にし、`scripts/scenario-check.sh` で両方を重ねて確かめてからマージする
 
 ## 7. まだ決まっていないこと
 
-- お助けキャラの電話、発熱者の数の表示、引き継ぎメモ、赤い帯を、シナリオの「飾り」としてどこまで一般の形にするか（段階 1 で、切れるようにするところまでは行う）
-- 集計（`apps/worker/aggregation/*.sql`、`debrief.ts`）を、どのシナリオでも使える形にするか、シナリオごとに持つか
+- お助けキャラの電話、発熱者の数の表示を、シナリオの「飾り」としてどこまで一般の形にするか（段階 1 では、文言と数字を content で替えられるところまで。仕組みは今のまま）
+- 表彰の集計を、どのシナリオでも使える形にするか、シナリオごとに持つか（段階 1 では今のシナリオ専用のまま）
+- 2 本目のシナリオの置き場（hell-ict-scenario の中のフォルダの切り方）。1-6 で決める
