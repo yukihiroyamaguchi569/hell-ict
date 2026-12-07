@@ -317,23 +317,27 @@ Workerの運用値（`EVENT_NO`、`TEAM_MAX`、`ADMIN_TOKEN`など）はCloudfla
 | R2（`SOUNDS`） | `hell-ict-sounds` | `hell-company-sounds` |
 | Durable Object | `TeamRoom`・`RaceLeaderboard` | 同じクラス。Worker が別なので状態は共有しない |
 | `vars` | `OPENAI_BASE_URL`・`OPENAI_MODEL` | 同じ値（env に引き継がれないので写してある） |
-| secret | 登録済み | **引き継がれない**。別に登録する（下の手順5） |
+| secret | 登録済み | **引き継がれない**。別に登録する（下の手順4） |
 
 `main`・`compatibility_*`・`assets`・`migrations`・`observability`はトップレベルから引き継がれる。`vars`・`d1_databases`・`r2_buckets`・`durable_objects`は引き継がれないので、トップレベルを変えたら`env.hell-company`も同じく直す。
 
 #### 出し先の切り替え方
 
 - wrangler のコマンドに`--env hell-company`を付ける（`apps/worker`で実行）。付けなければ、これまでどおり地獄のICT へ向く。
-- 環境変数`CLOUDFLARE_ENV`でも切り替わるが、`--env`が優先する。シェルに`CLOUDFLARE_ENV`を残したまま地獄のICT の作業をすると体験版へ向くので、使うならその場限りにする。
+- 環境変数`CLOUDFLARE_ENV`でも切り替わるが、`--env`が優先する。シェルに`CLOUDFLARE_ENV`を残したまま地獄のICT の作業をすると、手で打つ wrangler（`secret put`など）は体験版へ向くので、使うならその場限りにする。`pnpm deploy:prod`（指定なし）は wrangler へ`--env=`を渡すので、`CLOUDFLARE_ENV`が残っていても地獄のICT へ出る。
 - 音源は`bash scripts/upload-sounds.sh --env hell-company`（`--local`と併用できる）。バケットと wrangler の`--env`を同じ出し先にそろえて渡す。存在しない env 名では何もせずに止まる。
-- デプロイの`pnpm deploy:prod --env hell-company`は 1-6b のあとに使える。それまでは体験版を出さない。`wrangler deploy --env hell-company`を直接打たない（overlay も CI の確かめも通らない）。
+- デプロイの`pnpm deploy:prod --env hell-company`は 1-6b のあとに使える。それまでは体験版を出さない（今の`pnpm deploy:prod`は引数があると何もせずに止まる）。`wrangler deploy --env hell-company`を直接打たない（overlay も CI の確かめも通らない）。
 
 #### 初めて出すときの手順（どれも外向きの操作なので、1つずつ承認を得てから行う）
 
 **wrangler 4.169.1 は、設定にある D1・R2 が無いとデプロイのときに自動で作る。** 名前を間違えたまま出すと、意図しないリソースができて、そこへつながる。手順2で先に明示して作る。
 
+**secret を先に登録し、そのあと初回のデプロイをする。** この順番を守れば、初回のデプロイの時点から`EVENT_NO`が効き、誰でも入室できる状態（fail-open。「公開APIガードの環境変数」）は起きない。逆にすると、デプロイから登録までの間は6桁なら誰でも入室できる。
+
+手順2と手順4は`apps/worker`で、手順3と手順5はリポジトリ直下で実行する。
+
 1. **OpenAI のキーを分けて作る。** 地獄のICT のキーと残高・上限を分けるため、体験版用のプロジェクト（または組織）でキーを作り、月の上限を設定する。地獄のICT のキーを使い回さない。
-2. **D1 と R2 を明示して作る。** 手順2と手順5は`apps/worker`で、手順3と手順4はリポジトリ直下で実行する。
+2. **D1 と R2 を明示して作る。**
 
    ```sh
    cd apps/worker
@@ -342,13 +346,8 @@ Workerの運用値（`EVENT_NO`、`TEAM_MAX`、`ADMIN_TOKEN`など）はCloudfla
    ```
 
    作ったあとに`database_id`を`wrangler.jsonc`へ足すかは別に決める（書かなければ`database_name`で既存の DB を探して束ねる）。
-3. **音源を入れる。** リポジトリ直下の`assets/sounds/`に7点を置いて、リポジトリ直下で`bash scripts/upload-sounds.sh --env hell-company`。
-4. **初回のデプロイ。** リポジトリ直下で`pnpm deploy:prod --env hell-company`（1-6b のあと。smoke の検査先を体験版の URL にするのも 1-6b で決める）。smoke は`guards.eventNo`が`true`であることを求めるので、手順5の前は smoke で止まる。デプロイ自体は済んでいるので、手順5のあとに smoke を流し直す。**流し直すときは体験版の URL を明示して渡す**——`.deploy.env`を読み込むと`HELL_ICT_PROD_URL`は地獄のICT の URL なので、地獄のICT を検査して通ってしまう。
-
-   ```sh
-   HELL_ICT_PROD_URL=https://<hell-company の URL> HELL_ICT_EXPECTED_SCENARIO=<体験版のシナリオの id> bash scripts/smoke-prod.sh
-   ```
-5. **secret を登録する。** 地獄のICT と同じ名前（`OPENAI_API_KEY`は手順1のキー、`EVENT_NO`・`TEAM_MAX`・`ADMIN_TOKEN`、使うなら予備キーなど。各節）を、`--env hell-company`を付けて登録する。
+3. **音源を入れる。** リポジトリ直下の`assets/sounds/`に7点を置いて、リポジトリ直下で`bash scripts/upload-sounds.sh --env hell-company`（手順2から続けるなら、先に`cd ../..`で戻る）。
+4. **secret を登録する。** 地獄のICT と同じ名前（`OPENAI_API_KEY`は手順1のキー、`EVENT_NO`・`TEAM_MAX`・`ADMIN_TOKEN`、使うなら予備キーなど。各節）を、`--env hell-company`を付けて登録する。
 
    ```sh
    cd apps/worker
@@ -356,7 +355,14 @@ Workerの運用値（`EVENT_NO`、`TEAM_MAX`、`ADMIN_TOKEN`など）はCloudfla
    pnpm exec wrangler secret put EVENT_NO --env hell-company
    ```
 
-   **手順4と手順5の間は`EVENT_NO`が無い**ので、6桁なら誰でも入室できる（fail-open。「公開APIガードの環境変数」）。登録を終えて`/api/health`の`guards.eventNo`が`true`になるまで、URL を配らない。URL を配らないのは入口を知らせないだけで、守りにはならない（workers.dev の URL は推測できる）。手順4のあと間を空けずに手順5を行う。この間は`OPENAI_API_KEY`も無いので、AI の呼び出しは失敗し、OpenAI の料金はかからない。
+   Worker がまだ無いとき、wrangler 4.169.1 の`secret put`は「Worker が無いので作って secret を足すか」と確かめ、何もしない空の Worker（`export default { fetch() {} }`。束縛も migrations も無い）を作ってから登録する（`createDraftWorker`）。最初の確認には yes と答える。secret はデプロイで消えないので、次の初回のデプロイへそのまま引き継がれる。
+5. **初回のデプロイ。** リポジトリ直下で`pnpm deploy:prod --env hell-company`（手順4から続けるなら、先に`cd ../..`で戻る。1-6b のあと。smoke の検査先を体験版の URL にするのも 1-6b で決める）。smoke を手で流し直すときは体験版の URL を明示して渡す——`.deploy.env`を読み込むと`HELL_ICT_PROD_URL`は地獄のICT の URL なので、地獄のICT を検査して通ってしまう。
+
+   ```sh
+   HELL_ICT_PROD_URL=https://<hell-company の URL> HELL_ICT_EXPECTED_SCENARIO=<体験版のシナリオの id> bash scripts/smoke-prod.sh
+   ```
+
+   新しい Worker には、地獄のICT から引き継いだ migrations（`v1`で`HarnessCounter`を作り、`v2`でそれを消して`TeamRoom`・`RaceLeaderboard`を作る）がまとめて当たる。`HarnessCounter`のクラスはもうコードに無い。これをデプロイが断ったら、`env.hell-company`に`migrations`を書いて上書きする（例: `[{ "tag": "v1", "new_sqlite_classes": ["TeamRoom", "RaceLeaderboard"] }]`）。
 6. **当日のあとに workers.dev をオフにする。** ダッシュボードの Workers & Pages →`hell-company`→ Settings → Domains & Routes で workers.dev を無効にする。
 
 ### ゲームマスターのリセット（`ADMIN_TOKEN`）
