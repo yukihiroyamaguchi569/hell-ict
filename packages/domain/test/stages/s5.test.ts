@@ -5,10 +5,15 @@ import {
 } from "@hell-ict/content";
 import { describe, expect, it } from "vitest";
 
-import { containsPii, stage5Patient } from "../../src/pii.js";
+import { containsPii } from "../../src/pii.js";
 import { recordJudgementCommandSchema } from "../../src/schemas/game.js";
 import type { StageJudgement } from "../../src/schemas/game.js";
-import { judgeS5AiMessage, judgeS5Submission, S5_FEVER_IDS } from "../../src/stages/s5.js";
+import {
+  judgeS5AiMessage,
+  judgeS5Submission,
+  S5_FEVER_IDS,
+  stage5Patient,
+} from "../../src/stages/s5.js";
 import type { S5RejectReason } from "../../src/stages/s5.js";
 import { toStageJudgement } from "../../src/stages/stage-judgement.js";
 import { nextId } from "../game/helpers.js";

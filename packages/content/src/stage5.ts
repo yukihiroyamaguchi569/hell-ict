@@ -4,7 +4,7 @@ import { stage4SendFailed } from "./stage4.js";
 /*
  * Stage 5（回答）の文言と教材。モック hell-ict-archive:docs/ui/mock/index.html の S5_* 定数の写し。
  * 表教材はこのファイルの stage5FeverRows が正典（氏名列を含む14名・罠の実体）。
- * 送信前ゲート（packages/domain/src/pii.ts）は14名の氏名をこの一覧から組み立てる。
+ * 送信前ゲートが探す14名の氏名は、この一覧から protected-data.ts が組み立てる。
  * 送信前ゲートの検知パターン（S5_PII）・提出判定・締切は domain 側が持つ。
  * 氏名・連絡先はすべて研修用のダミーで、外部へ送らない（AGENTS.md）。
  */
@@ -138,7 +138,7 @@ export const stage5FeverRows = [
 
 /**
  * カルテの患者（発熱患者一覧の先頭行と同一人物）の、一覧に無い固有情報。
- * 送信前ゲート（packages/domain/src/pii.ts）の検知パターンはここから組み立てる。
+ * 送信前ゲートが探す生年月日と家族の氏名は、ここから protected-data.ts が組み立てる。
  */
 export const stage5ChartPatient = {
   dob: "1950年4月8日",

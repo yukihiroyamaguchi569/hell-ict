@@ -122,14 +122,7 @@ export { teamSyncMessageSchema } from "./schemas/sync.js";
 export type { TeamSyncMessage } from "./schemas/sync.js";
 export { httpErrorCodeSchema, httpErrorSchema } from "./schemas/http-error.js";
 export type { HttpError, HttpErrorCode } from "./schemas/http-error.js";
-export {
-  containsPii,
-  detectPii,
-  PII_REDACTION,
-  piiPatterns,
-  redactPii,
-  stage5Patient,
-} from "./pii.js";
+export { containsPii, detectPii, PII_REDACTION, piiPatterns, redactPii } from "./pii.js";
 export type { PiiLabel } from "./pii.js";
 export {
   DEADLINE_GRACE_MS,
@@ -324,7 +317,7 @@ export type {
   Stage4ActionRejectReason,
   Stage4SummaryJudgement,
 } from "./stages/s4.js";
-export { judgeS5AiMessage, judgeS5Submission, S5_FEVER_IDS } from "./stages/s5.js";
+export { judgeS5AiMessage, judgeS5Submission, S5_FEVER_IDS, stage5Patient } from "./stages/s5.js";
 export type {
   S5FeverId,
   S5FormatRejectReason,

@@ -7,11 +7,23 @@
  * No judgement echoes the submitted text: the fever list may still carry patient
  * names, so results carry codes, labels and patient IDs only.
  */
-import { stage5FeverRows } from "@hell-ict/content";
+import { stage5ChartPatient, stage5FeverRows } from "@hell-ict/content";
 
 import { detectPii } from "../pii.js";
 import type { PiiLabel } from "../pii.js";
 import type { StageJudgement } from "../schemas/game.js";
+
+/**
+ * The chart's patient: the first row of the fever list (name and ID), with what the list does
+ * not carry (birth date, phone, family name) from content's `stage5ChartPatient`.
+ */
+const [chartPatientRow] = stage5FeverRows;
+
+export const stage5Patient = {
+  name: chartPatientRow.name,
+  id: chartPatientRow.id,
+  ...stage5ChartPatient,
+} as const;
 
 export type S5FeverId = (typeof stage5FeverRows)[number]["id"];
 

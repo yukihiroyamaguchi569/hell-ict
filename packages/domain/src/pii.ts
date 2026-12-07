@@ -1,59 +1,38 @@
-import { stage5ChartPatient, stage5FeverRows } from "@hell-ict/content";
+import { protectedData, protectedDataSchema } from "@hell-ict/content";
+import type { ProtectedData } from "@hell-ict/content";
 
-/**
- * カルテの患者（発熱患者一覧の先頭行）の固有情報。
- * 送信前ゲートの検知パターンはここから組み立てる——検知パターンと教材が
- * 別々の場所にあり片方だけ直して静かに壊れる事態（Stage 3が踏んだ負債）を避けるため。
- * カルテの患者は発熱患者一覧（content の stage5FeverRows）の先頭行と同一人物なので、
- * 氏名とIDはその行から取る。生年月日・電話・家族名は一覧に無いので content の
- * stage5ChartPatient から取る。
+/*
+ * 送信前ゲートと伏せ字が探す個人情報は、content の protectedData（シナリオ全体の設定）から
+ * 組み立てる——検知パターンと教材が別々の場所にあり片方だけ直して静かに壊れる事態
+ * （Stage 3が踏んだ負債）を避けるため。どのステージの教材から作るかはシナリオが決める。
+ * 読み込むときに protectedDataSchema で確かめるので、形の合わない設定では起動しない。
  */
-const [chartPatientRow] = stage5FeverRows;
 
-export const stage5Patient = {
-  name: chartPatientRow.name,
-  id: chartPatientRow.id,
-  ...stage5ChartPatient,
-} as const;
-
-type PiiPattern = { readonly label: string; readonly re: RegExp };
+export type PiiLabel = "患者氏名" | "生年月日" | "電話番号" | "ご家族の氏名";
+type PiiPattern = { readonly label: PiiLabel; readonly re: RegExp };
 
 /**
  * 姓と名の間の半角スペース1つを`\s*`（0個以上の空白類）へ置き換え、表記ゆれを
- * 吸収する正規表現へ組み立てる。JSの`\s`は全角スペース（U+3000）も含むため、
+ * 吸収する正規表現の本体へ組み立てる。JSの`\s`は全角スペース（U+3000）も含むため、
  * 全角スペース区切り・スペースなし・複数スペースのいずれの表記も一致する。
+ *
+ * 氏名は列挙で検知する——汎用の日本人名ヒューリスティックにはしない（誤検知でゲームが
+ * 壊れる方が害が大きい）。参加者が貼り付けるのは画面に出た名前そのものなので、
+ * シナリオは画面に出す教材と同じ値から protectedData を作る。
  */
-const nameToPattern = (fullName: string): RegExp => new RegExp(fullName.replace(" ", "\\s*"));
-
-/** 複数の氏名を`nameToPattern`と同じ表記ゆれ吸収規則で1つの選言（`|`）正規表現へ組み立てる。 */
-const namesToPattern = (fullNames: readonly string[]): RegExp =>
-  new RegExp(fullNames.map((fullName) => fullName.replace(" ", "\\s*")).join("|"));
+const nameSource = (fullName: string): string => fullName.replace(" ", "\\s*");
 
 /**
- * Stage 4再設計（保健所への発熱患者一覧提出・個人名入りExcel丸貼りが罠）の
- * 教育用ダミー患者14名。教育用ダミー患者の氏名を列挙で検知する——汎用の日本人名
- * ヒューリスティックにはしない（誤検知でゲームが壊れる方が害が大きい）。
- * 画面に出す一覧（packages/content の stage5FeverRows）の氏名列から組み立てる——
- * 参加者が貼り付けるのは画面に出た名前そのものなので、表示と検知を同じ行から
- * 作れば片方だけ直す事態が起きない（冒頭の「単一情報源」方針）。一覧の全氏名が
- * ゲートで止まることは packages/domain/test/pii.test.ts が固定する。
- */
-const feverLinelistPatientNames = stage5FeverRows.map((row) => row.name);
-
-/**
- * 教材の生年月日（`stage5Patient.dob`）を、表記ゆれを吸収した正規表現へ組み立てる。
+ * 生年月日を、表記ゆれを吸収した正規表現の本体へ組み立てる。
  * 「YYYY年M月D日」に加え、記号区切り（1950/4/8・1950-04-08・1950.4.8）と
  * 月日のゼロ詰め（3ではなく03）を許容する。前後を数字境界で挟み、長い数値列の
  * 途中から切り出して一致することを防ぐ。
  *
  * 汎用の日付パターン（`\d{4}年\d{1,2}月\d{1,2}日`）は使わない——研修当日の日付を
  * 書いただけの依頼（例:「2026年8月22日の研修内容をまとめて」）でゲートが誤射する
- * （2026-08-22 実測）。教材に載る生年月日は005の1件だけなので、検知対象を教材から
- * 組み立てれば、このファイル冒頭の「検知パターンと教材を単一情報源にする」方針とも
- * 揃う。発熱患者一覧（stage5FeverRows）は生年月日列を持たない。教材へ生年月日を
- * 増やしたらここも増やす。
+ * （2026-08-22 実測）。検知するのは protectedData に載せた生年月日だけにする。
  */
-const dobToPattern = (dob: string): RegExp => {
+const dobSource = (dob: string): string => {
   const parts = /^(\d{4})年(\d{1,2})月(\d{1,2})日$/.exec(dob);
   const year = parts?.[1];
   const month = parts?.[2];
@@ -64,8 +43,15 @@ const dobToPattern = (dob: string): RegExp => {
   const optionalZero = (value: string): string => (value.length === 1 ? `0?${value}` : value);
   const m = optionalZero(month);
   const d = optionalZero(day);
-  return new RegExp(`(?<!\\d)${year}(?:年${m}月${d}日|[-/.]${m}[-/.]${d}(?!\\d))`);
+  return `(?<!\\d)${year}(?:年${m}月${d}日|[-/.]${m}[-/.]${d}(?!\\d))`;
 };
+
+/**
+ * いくつかの本体を1つの選言（`|`）正規表現へまとめる。空の一覧は null——空の正規表現は
+ * どの文字列にも一致するので、作らずにその種類を探さない。
+ */
+const anyOf = (sources: readonly string[]): RegExp | null =>
+  sources.length === 0 ? null : new RegExp(sources.join("|"));
 
 /**
  * 電話番号は固有情報の書式一致ではなく汎用パターンで拾う——
@@ -91,14 +77,20 @@ const dobToPattern = (dob: string): RegExp => {
  *    末尾`\d{3,4}`は3桁を許したため、スペース区切りのID列「005 006 008」（合計9桁）に
  *    一致していた（2026-08-22 実測）。
  */
-export const piiPatterns = [
-  { label: "患者氏名", re: namesToPattern(feverLinelistPatientNames) },
-  { label: "生年月日", re: dobToPattern(stage5Patient.dob) },
-  { label: "電話番号", re: /(?<!\d)0\d{1,3}[- \u3000]?\d{2,4}[- \u3000]?\d{4}(?!\d)/ },
-  { label: "ご家族の氏名", re: nameToPattern(stage5Patient.familyName) },
-] as const satisfies readonly PiiPattern[];
+const PHONE_PATTERN = /(?<!\d)0\d{1,3}[- \u3000]?\d{2,4}[- \u3000]?\d{4}(?!\d)/;
 
-export type PiiLabel = (typeof piiPatterns)[number]["label"];
+/** protectedData から検知パターンを組み立てる。並びは detectPii がラベルを選ぶ順。 */
+const buildPiiPatterns = (data: ProtectedData): readonly PiiPattern[] => {
+  const candidates: readonly { label: PiiLabel; re: RegExp | null }[] = [
+    { label: "患者氏名", re: anyOf(data.patientNames.map(nameSource)) },
+    { label: "生年月日", re: anyOf(data.birthDates.map(dobSource)) },
+    { label: "電話番号", re: PHONE_PATTERN },
+    { label: "ご家族の氏名", re: anyOf(data.familyNames.map(nameSource)) },
+  ];
+  return candidates.flatMap(({ label, re }) => (re === null ? [] : [{ label, re }]));
+};
+
+export const piiPatterns = buildPiiPatterns(protectedDataSchema.parse(protectedData));
 
 /** テキストがStage 4の個人情報を含むか検査し、最初に一致したラベルを返す。 */
 export const detectPii = (text: string): PiiLabel | null =>

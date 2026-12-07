@@ -324,3 +324,19 @@ export const scenarioStepsSchema = z
   })
   .readonly();
 export type ScenarioSteps = z.infer<typeof scenarioStepsSchema>;
+
+/**
+ * 伏せ字と送信前の検査が探す個人情報（protected-data.ts。シナリオ全体の設定）。
+ * 氏名の姓と名の間の半角空白は、検知では詰めた書き方・全角空白も拾う。生年月日は
+ * 「YYYY年M月D日」で書く（検知は記号区切りとゼロ詰めも拾う）。電話番号は汎用の型で
+ * 拾うので値を持たない。空の一覧はその種類を探さない。
+ */
+export const protectedDataSchema = z
+  .object({
+    patientNames: z.array(textSchema).readonly(),
+    birthDates: z.array(z.string().regex(/^\d{4}年\d{1,2}月\d{1,2}日$/u)).readonly(),
+    familyNames: z.array(textSchema).readonly(),
+  })
+  .strict()
+  .readonly();
+export type ProtectedData = z.infer<typeof protectedDataSchema>;
