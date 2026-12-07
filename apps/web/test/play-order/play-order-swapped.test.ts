@@ -2,6 +2,7 @@ import type { TeamGameViewState } from "@hell-ict/domain";
 import { describe, expect, it, vi } from "vitest";
 
 import { raceElapsedMs } from "../../src/shell/shell-view.js";
+import { sharedFolderItems } from "../../src/viewer/shared-folder-view.js";
 import { START_MS } from "../fakes.js";
 import { advanceFromClearedPrologue, instant, viewWith } from "./play-order-cases.js";
 
@@ -47,5 +48,23 @@ describe("入れ替えた並び（Stage 2 → Stage 1）", () => {
 
   it("Stage 2 に入る前は止まっている", () => {
     expect(raceElapsedMs(viewWith({ stage: "prologue" }), START_MS + 999_999)).toBeNull();
+  });
+
+  describe("共有フォルダ", () => {
+    const ids = (stage: Parameters<typeof sharedFolderItems>[0]) =>
+      sharedFolderItems(stage).map((item) => item.id);
+
+    it("着任では、メールが知らせる引き継ぎメモを置く", () => {
+      expect(ids("prologue")).toEqual(["s1memo"]);
+    });
+
+    it("Stage 2 は、まだ遊んでいない Stage 1 のメモを置かない", () => {
+      expect(ids("s2")).toEqual([]);
+    });
+
+    it("Stage 1 と Stage 3 は自分の資料を置く", () => {
+      expect(ids("s1")).toEqual(["s1memo"]);
+      expect(ids("s3")).toEqual(["s3contaminated", "s3manual"]);
+    });
   });
 });

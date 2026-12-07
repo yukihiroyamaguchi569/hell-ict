@@ -5,6 +5,7 @@ import { effectScope } from "vue";
 
 import { BAND_HOLD_MS, useRedBand } from "../../src/composables/use-red-band.js";
 import { raceElapsedMs, shellFacts, shellView } from "../../src/shell/shell-view.js";
+import { sharedFolderItems } from "../../src/viewer/shared-folder-view.js";
 import { FakeScheduler, START_MS } from "../fakes.js";
 import { advanceFromClearedPrologue, instant, viewWith } from "./play-order-cases.js";
 
@@ -51,6 +52,25 @@ describe("短い並び: レースの時計は Stage 2 に入った時刻から",
     expect(
       raceElapsedMs(viewWith({ stage: "final" }, { enteredAt }), S2_ENTERED_MS + 200_000),
     ).toBe(200_000);
+  });
+});
+
+describe("短い並び: 共有フォルダ", () => {
+  const ids = (stage: Parameters<typeof sharedFolderItems>[0]) =>
+    sharedFolderItems(stage).map((item) => item.id);
+
+  it("並びに無い Stage 1 の引き継ぎメモは、着任にも Stage 2 にも置かない", () => {
+    expect(ids("prologue")).toEqual([]);
+    expect(ids("s2")).toEqual([]);
+  });
+
+  it("並びにある Stage 3 の資料は今までどおり", () => {
+    expect(ids("s3")).toEqual(["s3contaminated", "s3manual"]);
+    expect(ids("final")).toEqual([]);
+  });
+
+  it("並びに無いステージを渡されても何も置かない", () => {
+    expect(ids("s1")).toEqual([]);
   });
 });
 
