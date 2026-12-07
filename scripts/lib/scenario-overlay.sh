@@ -6,7 +6,8 @@
 # 上書きしてよいのは次だけで、それ以外のパスを含むシナリオは受け付けない。
 #   packages/content/src/*.ts（index.ts・schemas.ts を除く。public 側の同名ファイルをすべて置き換える）
 #   packages/content/test/scenario/**、packages/domain/test/scenario/**（ディレクトリごと入れ替える）
-# README.md・.gitignore・docs/**・assets/**（private repo の運用ファイル・設計文書・素材）は読み飛ばす。
+# README.md・.gitignore・docs/**・assets/**（private repo の運用ファイル・設計文書・素材）と、
+# scenarios/**（ほかのシナリオ。--subdir で選んだときだけ、そのフォルダを取り出す）は読み飛ばす。
 # 失敗はその場で exit する（呼び出し側の EXIT trap が片付ける）。
 
 scenario_overlay_marker=".scenario-overlay"
@@ -19,10 +20,11 @@ scenario_fail() {
   exit 1
 }
 
-# overlay の対象外として読み飛ばすファイル（private repo の運用ファイルと、設計文書・素材・アンケートのフォームを作る GAS）。
+# overlay の対象外として読み飛ばすファイル（private repo の運用ファイルと、設計文書・素材・アンケートのフォームを作る GAS、
+# ほかのシナリオのフォルダ）。
 scenario_ignored_path() {
   case "$1" in
-    README.md | .gitignore | docs/* | assets/* | forms/*) return 0 ;;
+    README.md | .gitignore | docs/* | assets/* | forms/* | scenarios/*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -52,8 +54,12 @@ scenario_source_files() {
   while IFS= read -r path; do
     [ -n "${path}" ] || continue
     # シンボリックリンクなど通常のファイル以外と、改行を含む名前（一覧が割れて別の名前に見える）を拒否する。
-    [ -f "${path}" ] && [ ! -L "${path}" ] ||
-      scenario_fail "シナリオに通常のファイル以外（シンボリックリンク、改行を含む名前など）がある。"
+    # 読み飛ばすパス（ほかのシナリオの scenarios/** など）は写さないので、中身の種類を問わない。
+    # ただし一覧の割れた断片（${src}/ で始まらない行）は読み飛ばしの対象にしない。
+    if [ ! -f "${path}" ] || [ -L "${path}" ]; then
+      [ "${path#"${src}"/}" != "${path}" ] && scenario_ignored_path "${path#"${src}"/}" ||
+        scenario_fail "シナリオに通常のファイル以外（シンボリックリンク、改行を含む名前など）がある。"
+    fi
     path="${path#"${src}"/}"
     scenario_ignored_path "${path}" && continue
     case "${path}" in
@@ -191,10 +197,43 @@ remove_scenario_tmp() {
   }
 }
 
+# --ref <ref> と --subdir <path> を読み、scenario_ref（既定 origin/main）と scenario_subdir に入れる。
+# subdir は引数が無ければ環境変数 HELL_ICT_SCENARIO_SUBDIR、それも無ければ空（直下）。
+# 引数は環境変数より優先する（--subdir "" で直下を選べる）。読めない引数なら 1 を返す。
+scenario_parse_source_args() {
+  scenario_ref="origin/main"
+  scenario_subdir="${HELL_ICT_SCENARIO_SUBDIR:-}"
+  while [ $# -gt 0 ]; do
+    [ $# -ge 2 ] || return 1
+    case "$1" in
+      --ref) scenario_ref="$2" ;;
+      --subdir) scenario_subdir="$2" ;;
+      *) return 1 ;;
+    esac
+    shift 2
+  done
+}
+
+# シナリオのコミット $2 の中のフォルダ $3（末尾の / は除いたもの）を検査する。先頭の /、..、
+# 空や . の要素は拒む。存在しない・フォルダでなければ止まる。
+scenario_check_subdir() {
+  local src="$1" sha="$2" subdir="$3"
+  case "${subdir}" in
+    /*) scenario_fail "シナリオのフォルダは repo の直下からの相対パスで書く: ${subdir}" ;;
+    *..*) scenario_fail "シナリオのフォルダに .. は使えない: ${subdir}" ;;
+  esac
+  case "/${subdir}/" in
+    *//* | */./*) scenario_fail "シナリオのフォルダの書き方が正しくない: ${subdir}" ;;
+  esac
+  [ "$(git -C "${src}" cat-file -t "${sha}:${subdir}" 2>/dev/null)" = "tree" ] ||
+    scenario_fail "シナリオの repo に ${subdir} のフォルダが無い。"
+}
+
 # シナリオの repo $1 を fetch し、push 済みのコミット $2 を $3 へ取り出す（作業ツリーは使わない）。
-# 取り出したコミットの SHA を出す。
+# $4 にフォルダ（例 scenarios/hell-company）を渡すと、そのフォルダの中だけを $3 の直下へ取り出す。
+# 空なら repo の直下（scenarios/ は scenario_ignored_path で読み飛ばす）。取り出したコミットの SHA を出す。
 export_scenario_ref() {
-  local src="$1" ref="$2" dest="$3" sha
+  local src="$1" ref="$2" dest="$3" subdir="${4:-}" sha tree
   # --prune: origin で消えたブランチの追跡参照を残さず、下の push 済みの判定に使わせない。
   git -C "${src}" fetch --quiet --prune origin || scenario_fail "シナリオの repo を fetch できない: ${src}"
   sha="$(git -C "${src}" rev-parse --verify --quiet "${ref}^{commit}")" ||
@@ -202,9 +241,16 @@ export_scenario_ref() {
   # ローカルにしか無いコミット（未 push の HEAD など）は出さない。
   [ -n "$(git -C "${src}" for-each-ref --contains "${sha}" refs/remotes/origin)" ] ||
     scenario_fail "${ref} は origin へ push されていない。push してから実行する。"
+  tree="${sha}"
+  if [ -n "${subdir}" ]; then
+    # 末尾の / は1つだけ許す（"/" は先頭の / として、"a//" は空の要素として止まる）。
+    [ "${subdir}" = "/" ] || subdir="${subdir%/}"
+    scenario_check_subdir "${src}" "${sha}" "${subdir}"
+    tree="${sha}:${subdir}"
+  fi
   mkdir -p "${dest}" || scenario_fail "取り出し先を作れない: ${dest}"
   # コマンド置換の中では set -e・pipefail に頼れないので、パイプの両側の終了コードを見る。
-  git -C "${src}" archive --format=tar "${sha}" | tar -x -f - -C "${dest}"
+  git -C "${src}" archive --format=tar "${tree}" | tar -x -f - -C "${dest}"
   local statuses="${PIPESTATUS[*]}"
   [ "${statuses}" = "0 0" ] || scenario_fail "シナリオを取り出せない（${ref}）。"
   echo "${sha}"

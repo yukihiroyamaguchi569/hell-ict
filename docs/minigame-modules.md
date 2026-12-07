@@ -208,6 +208,7 @@ export type StepOutcome<State> =
 | 1-5 | 個人情報の一覧を `protectedData` へ。「止めたら罠」をステージの AI の設定の印へ |
 | 1-6 | デプロイ: 2 本目のシナリオの置き場と、Worker の名前・D1・R2 を選べるようにする |
 
+- 2 本目のシナリオの置き場は決まった（2026-12-08）。hell-ict-scenario の`scenarios/<名前>/`（体験版は`scenarios/hell-company/`）に直下と同じ形で置き、地獄のICT はリポジトリの直下のまま動かさない。overlay は`--subdir`でフォルダを選ぶ（`docs/development-harness.md`「シナリオの overlay」）
 - ふるまいを変えない PR（段階 1・2）と、見た目を変える PR（段階 3）は分ける
 - 段階 1・2 の PR は、状態遷移と判定を触るので `監査レーン` のラベルを付ける
 - 各 PR で、いまのシナリオの通しの E2E（`e2e/journey/vue-full-run.spec.ts`）が通ることを確かめる
@@ -217,4 +218,3 @@ export type StepOutcome<State> =
 
 - お助けキャラの電話、発熱者の数の表示を、シナリオの「飾り」としてどこまで一般の形にするか（段階 1 では、文言と数字を content で替えられるところまで。仕組みは今のまま）
 - 表彰の集計を、どのシナリオでも使える形にするか、シナリオごとに持つか（段階 1 では今のシナリオ専用のまま）
-- 2 本目のシナリオの置き場（hell-ict-scenario の中のフォルダの切り方）。1-6 で決める

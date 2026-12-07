@@ -3,7 +3,9 @@
 # overlay する・戻す・状態を見る。手元で本物を動かすときは、専用の worktree
 # （例 git worktree add ../hell-ict-real）で使う（docs/development-harness.md「デプロイの流れ」）。
 #
-#   bash scripts/scenario-overlay.sh apply <シナリオの repo> [--ref <ref>]   # 既定は origin/main
+#   bash scripts/scenario-overlay.sh apply <シナリオの repo> [--ref <ref>] [--subdir <path>]
+#     --ref の既定は origin/main。--subdir はシナリオの repo の中のフォルダ（例 scenarios/hell-company）で、
+#     既定は環境変数 HELL_ICT_SCENARIO_SUBDIR、それも無ければ直下（地獄のICT）。引数が優先する。
 #   bash scripts/scenario-overlay.sh restore
 #   bash scripts/scenario-overlay.sh status
 #
@@ -15,25 +17,22 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${repo_root}/scripts/lib/scenario-overlay.sh"
 
 usage() {
-  echo "使い方: bash scripts/scenario-overlay.sh apply <シナリオの repo> [--ref <ref>] | restore | status" >&2
+  echo "使い方: bash scripts/scenario-overlay.sh apply <シナリオの repo> [--ref <ref>] [--subdir <path>] | restore | status" >&2
   exit 2
 }
 
 cmd_apply() {
   [ $# -ge 1 ] || usage
-  local src="$1" ref="origin/main"
+  local src="$1"
   shift
-  if [ $# -gt 0 ]; then
-    [ $# -eq 2 ] && [ "$1" = "--ref" ] || usage
-    ref="$2"
-  fi
+  scenario_parse_source_args "$@" || usage
   local sha
   # trap は関数を抜けた後に走るので、一時ディレクトリはグローバルに置く。
   scenario_tmp="$(mktemp -d)"
   trap 'remove_scenario_tmp "${scenario_tmp}" || exit 1' EXIT
-  sha="$(export_scenario_ref "${src}" "${ref}" "${scenario_tmp}")"
+  sha="$(export_scenario_ref "${src}" "${scenario_ref}" "${scenario_tmp}" "${scenario_subdir}")"
   apply_scenario_overlay "${repo_root}" "${scenario_tmp}" "${sha}"
-  echo "overlay した: scenario ${sha}（$(scenario_id_of "${repo_root}")）。戻すときは restore。"
+  echo "overlay した: scenario ${sha}（フォルダ ${scenario_subdir:-直下}、$(scenario_id_of "${repo_root}")）。戻すときは restore。"
 }
 
 cmd_status() {
