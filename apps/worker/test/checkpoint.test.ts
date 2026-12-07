@@ -392,13 +392,25 @@ describe("チェックポイントAPI", () => {
 
   it("深すぎるdataは例外にならず400で拒否し、保存されない", async () => {
     // 再帰schemaへ渡すとRangeErrorになる深さ。500エラーではなく400になることを固定する。
-    let deep: unknown = [];
-    for (let level = 0; level < 5000; level += 1) deep = [deep];
-    const response = await save("500024", {
+    // JSON.stringify は再帰で書き出すので、この深さではテストの側がスタックを使い切る
+    // （@cloudflare/vitest-plugin の workerd を CI の Linux で動かしたとき）。入れ子は文字列で組み立てる。
+    const depth = 5000;
+    const envelope = JSON.stringify({
+      type: "save-checkpoint",
       commandId: id("129"),
       expectedRevision: 0,
-      body: { data: { deep } },
+      body: body({ data: { deep: "__DEEP__" } }),
     });
+    const raw = envelope.replace('"__DEEP__"', "[".repeat(depth) + "]".repeat(depth));
+    const response = await handleSaveCheckpoint(
+      new Request("https://example.test/api/teams/500024/checkpoint", {
+        method: "POST",
+        body: raw,
+      }),
+      env,
+      "500024",
+      now,
+    );
 
     expect(response.status).toBe(400);
     expect(httpErrorSchema.parse(await response.json()).message).not.toContain("大きすぎます");
