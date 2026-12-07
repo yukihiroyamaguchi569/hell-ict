@@ -1,13 +1,16 @@
+import { STAGE_CATALOG } from "@hell-ict/content";
 import { z } from "zod";
 
+import { gameStagePosition, isStageInPlay } from "./stage-order.js";
 import { commandIdSchema } from "./team-state.js";
 
+export { gameStagePosition } from "./stage-order.js";
+
 /**
- * Stages in play order. The index is the mock's `pos` (the stop on the leaderboard band):
- * prologue=0 (views entry/welcome/inbox), s1=1 … s6=6, final=7. The mock's `unlock` view
- * belongs to s2. Keep this order in sync with STEPS/POS_TO_VIEW in hell-ict-archive:docs/ui/mock/index.html.
+ * Every stage the engine knows (content's catalog). Stage ids, the state's shape and the API use
+ * it; which stages are played, and in what order, is `PLAY_ORDER` (`schemas/stage-order.ts`).
  */
-export const GAME_STAGE_IDS = ["prologue", "s1", "s2", "s3", "s4", "s5", "s6", "final"] as const;
+export const GAME_STAGE_IDS = STAGE_CATALOG;
 
 export const gameStageIdSchema = z.enum(GAME_STAGE_IDS);
 
@@ -20,6 +23,9 @@ export const JUDGED_STAGE_IDS = judgedStageIdSchema.options;
 export const TRAP_STAGE_IDS = ["s3", "s5"] as const;
 
 export const trapStageIdSchema = z.enum(TRAP_STAGE_IDS);
+
+export const isTrapStage = (stage: GameStageId): stage is TrapStageId =>
+  TRAP_STAGE_IDS.some((trapStage) => trapStage === stage);
 
 /**
  * Same vocabulary as the checkpoint's `s3Penalty`/`s5Penalty`. The first trap always starts the
@@ -56,25 +62,30 @@ export const gameStateShapeSchema = z
 
 type GameStateShape = z.infer<typeof gameStateShapeSchema>;
 
-/** The stage's index in play order, which is also the mock's `pos`. */
-export const gameStagePosition = (stage: GameStageId): number => GAME_STAGE_IDS.indexOf(stage);
-
-/** Every stage behind the team is cleared and nothing ahead of it is. */
-const clearsMatchStage = (state: GameStateShape): boolean =>
-  JUDGED_STAGE_IDS.every((stage) => {
+/**
+ * Every stage behind the team is cleared and nothing ahead of it is. A stage out of play is never
+ * cleared, and a team is never on one (the order has no place for it).
+ */
+const clearsMatchStage = (state: GameStateShape): boolean => {
+  if (!isStageInPlay(state.stage)) return false;
+  const current = gameStagePosition(state.stage);
+  return JUDGED_STAGE_IDS.every((stage) => {
     const cleared = state.clearedAt[stage] !== undefined;
-    const offset = gameStagePosition(stage) - gameStagePosition(state.stage);
+    if (!isStageInPlay(stage)) return !cleared;
+    const offset = gameStagePosition(stage) - current;
     if (offset < 0) return cleared;
     return offset === 0 || !cleared;
   });
+};
 
 /**
  * A trap cannot fire ahead of the team, and a running penalty pins the team to its own,
- * still uncleared stage (Issue #92).
+ * still uncleared stage (Issue #92). A trap out of play never fires.
  */
 const penaltyIsConsistent = (state: GameStateShape, stage: TrapStageId): boolean => {
   const penalty = state.penalties[stage];
   if (penalty === "none") return true;
+  if (!isStageInPlay(stage) || !isStageInPlay(state.stage)) return false;
   if (gameStagePosition(stage) > gameStagePosition(state.stage)) return false;
   if (penalty === "done") return true;
   return state.stage === stage && state.clearedAt[stage] === undefined;
@@ -88,6 +99,7 @@ const commandIdsAreUnique = (state: GameStateShape): boolean =>
  * read back from storage cannot put the machine somewhere its own transitions never lead.
  */
 export const gameStateSchema = gameStateShapeSchema
+  .refine((state) => isStageInPlay(state.stage), { message: "the current stage is not in play" })
   .refine(clearsMatchStage, { message: "clearedAt does not match the current stage" })
   .refine((state) => TRAP_STAGE_IDS.every((stage) => penaltyIsConsistent(state, stage)), {
     message: "penalty state is inconsistent",

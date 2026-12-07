@@ -1,4 +1,4 @@
-import { gameStagePosition, GAME_STAGE_IDS } from "../schemas/game.js";
+import { gameStagePosition } from "../schemas/game.js";
 import type {
   GameCommand,
   GameEvent,
@@ -14,6 +14,7 @@ import type {
   TeamGameStanding,
   TeamGameState,
 } from "../schemas/team-game.js";
+import { PLAY_ORDER } from "../schemas/stage-order.js";
 import { redactPii } from "../pii.js";
 import { judgePrologue, sendInboxReply, startInbox } from "../stages/inbox.js";
 import {
@@ -544,7 +545,7 @@ export const teamGamePosition = (state: TeamGameState): number => {
 export const teamGameStanding = (state: TeamGameState): TeamGameStanding => {
   const pos = teamGamePosition(state);
   // Every stage behind `pos` is cleared (D1's invariant), so only pos 0 falls back.
-  const clearedStage = GAME_STAGE_IDS[pos - 1];
+  const clearedStage = PLAY_ORDER[pos - 1];
   const clearedAt =
     clearedStage === undefined || clearedStage === "final"
       ? undefined
