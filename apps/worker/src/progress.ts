@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   gameStagePosition,
+  isStageInPlay,
   LAST_STAGE_POSITION,
   normalizeLegacyViewField,
   normalizeLegacyViewId,
@@ -164,7 +165,7 @@ const displayText = (limit: number): z.ZodType<string> =>
     .transform((value) => value.slice(0, limit));
 
 /**
- * 意味を持つ値は切り詰めずに拒否する。posの範囲は8停留所（Prologue..Final）に対応する。
+ * 意味を持つ値は切り詰めずに拒否する。posの範囲は遊ぶ並びの停留所（Prologue..Final）に対応する。
  * kindは、entry=停留所に入った、clear=突破した、jump=devbarやURLハッシュでの手動復帰、
  * resume=チェックポイントからの自動復帰。
  */
@@ -598,7 +599,11 @@ export const recordGameProgress = async (
   generation: number,
   events: readonly GameEvent[],
 ): Promise<void> => {
-  const rows = events.flatMap((event) => {
+  // A stage out of play has no stop. A state that passed the schema never yields one, so such
+  // an event is dropped, not thrown on: a throw would keep it in the outbox and hold back every
+  // row after it.
+  const inPlay = events.filter((event) => isStageInPlay(event.stage));
+  const rows = inPlay.flatMap((event) => {
     if (event.type === "stage-cleared") {
       return [
         {
