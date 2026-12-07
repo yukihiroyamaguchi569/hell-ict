@@ -16,6 +16,13 @@
 # （scripts/lib/scenario-overlay.sh）。
 set -euo pipefail
 
+# 引数は受け付けない。出し先は地獄のICT だけで、体験版（--env hell-company）は 1-6b で足す。
+# 読み飛ばすと、体験版を指定したつもりで地獄のICT を書き換えてしまう。
+if [ "$#" -gt 0 ]; then
+  echo "ERROR: 引数は受け付けない（受け取ったもの: $*）。出し先は地獄のICT だけで、--env には未対応。" >&2
+  exit 2
+fi
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repo_root}"
 # shellcheck source=scripts/lib/deploy-checks.sh
@@ -59,7 +66,10 @@ pnpm test:worker
 # 配信するVueアプリ・画像・ダッシュボードを apps/worker/public/ へ生成する。
 # wrangler.jsoncのassets.directoryがこのディレクトリを指している。
 pnpm build:testplay
-(cd apps/worker && pnpm exec wrangler deploy)
+# 出し先は地獄のICT（wrangler.jsonc のトップレベル）に固定する。--env= は指定なしと同じに
+# 解決し、環境変数 CLOUDFLARE_ENV より優先する。シェルに CLOUDFLARE_ENV=hell-company が
+# 残っていても体験版の Worker へ出さないため（smoke は地獄のICT の URL を見るので気づけない）。
+(cd apps/worker && pnpm exec wrangler deploy --env=)
 
 # 出したのと同じ版の smoke で確かめる。載ったシナリオが overlay したものかも見る。
 HELL_ICT_EXPECTED_SCENARIO="${scenario_id}" bash scripts/smoke-prod.sh

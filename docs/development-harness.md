@@ -308,6 +308,65 @@ Workerの運用値（`EVENT_NO`、`TEAM_MAX`、`ADMIN_TOKEN`など）はCloudfla
 
 - **失敗したとき**: `pnpm deploy:prod`の出力で、どこ（デプロイ前の確かめ / `pnpm build:testplay` / `wrangler deploy` / smoke）で止まったかを見る。デプロイ前の確かめで止まったときは、表示された理由（CIが検証中・失敗、CIを通っていない変更）を片付けて再実行する。CIを通っていない変更が残っているときは、`gh workflow run verify.yml --ref main`で`main`を検証してから出す。「デプロイの仕組みが origin/main と違う」で止まったときは、手元の`scripts/deploy-prod.sh`・`scripts/lib/deploy-checks.sh`・`scripts/lib/scenario-overlay.sh`・`scripts/smoke-prod.sh`のどれかが`origin/main`と食い違っている（古いブランチにいる、手で書き換えた）ので、`git switch main && git pull`してから再実行する。smokeは`set -a; . ./.deploy.env; set +a; bash scripts/smoke-prod.sh`（リポジトリ直下で実行。`HELL_ICT_EXPECTED_SCENARIO=<id>`を足すとシナリオのidも照合する）だけでも再実行できる。smokeの`/api/health`の確認は`GET /api/health`が`status: "ok"`かつ`guards.eventNo: true`かつ`guards.teamMax`が数値で、`scenario`が`dummy`以外の文字列であることを求めるので、overlayし損ねたダミーのシナリオに加え、`EVENT_NO`の設定漏れや書き損じに加え、`TEAM_MAX`の書き損じ（`"invalid"`＝全チームが404）もここで失敗する。デプロイ自体は成功しているので、secretを直してsmokeを再実行する。
 
+### 体験版の Worker（hell-company）
+
+2本目のシナリオ（一般企業向けの体験版）は、地獄のICT（`hell-ict`）とは別の Worker `hell-company` へ出す（hell-ict#53 の 1-6）。`apps/worker/wrangler.jsonc`の`env.hell-company`が出し先で、コードと配信物は同じものを使い、名前とリソースだけを分ける。
+
+| | 地獄のICT（指定なし） | 体験版（`--env hell-company`） |
+|---|---|---|
+| Worker | `hell-ict` | `hell-company` |
+| D1（`PROGRESS_DB`） | `hell-ict-testplay` | `hell-company`（`database_id`はまだ書いていない） |
+| R2（`SOUNDS`） | `hell-ict-sounds` | `hell-company-sounds` |
+| Durable Object | `TeamRoom`・`RaceLeaderboard` | 同じクラス。Worker が別なので状態は共有しない |
+| `vars` | `OPENAI_BASE_URL`・`OPENAI_MODEL` | 同じ値（env に引き継がれないので写してある） |
+| secret | 登録済み | **引き継がれない**。別に登録する（下の手順4） |
+
+`main`・`compatibility_*`・`assets`・`migrations`・`observability`はトップレベルから引き継がれる。`vars`・`d1_databases`・`r2_buckets`・`durable_objects`は引き継がれないので、トップレベルを変えたら`env.hell-company`も同じく直す。
+
+#### 出し先の切り替え方
+
+- wrangler のコマンドに`--env hell-company`を付ける（`apps/worker`で実行）。付けなければ、これまでどおり地獄のICT へ向く。
+- 環境変数`CLOUDFLARE_ENV`でも切り替わるが、`--env`が優先する。シェルに`CLOUDFLARE_ENV`を残したまま地獄のICT の作業をすると、手で打つ wrangler（`secret put`など）は体験版へ向くので、使うならその場限りにする。`pnpm deploy:prod`（指定なし）は wrangler へ`--env=`を渡すので、`CLOUDFLARE_ENV`が残っていても地獄のICT へ出る。
+- 音源は`bash scripts/upload-sounds.sh --env hell-company`（`--local`と併用できる）。バケットと wrangler の`--env`を同じ出し先にそろえて渡す。存在しない env 名では何もせずに止まる。
+- デプロイの`pnpm deploy:prod --env hell-company`は 1-6b のあとに使える。それまでは体験版を出さない（今の`pnpm deploy:prod`は引数があると何もせずに止まる）。`wrangler deploy --env hell-company`を直接打たない（overlay も CI の確かめも通らない）。
+
+#### 初めて出すときの手順（どれも外向きの操作なので、1つずつ承認を得てから行う）
+
+**wrangler 4.169.1 は、設定にある D1・R2 が無いとデプロイのときに自動で作る。** 名前を間違えたまま出すと、意図しないリソースができて、そこへつながる。手順2で先に明示して作る。
+
+**secret を先に登録し、そのあと初回のデプロイをする。** この順番を守れば、初回のデプロイの時点から`EVENT_NO`が効き、誰でも入室できる状態（fail-open。「公開APIガードの環境変数」）は起きない。逆にすると、デプロイから登録までの間は6桁なら誰でも入室できる。
+
+手順2と手順4は`apps/worker`で、手順3と手順5はリポジトリ直下で実行する。
+
+1. **OpenAI のキーを分けて作る。** 地獄のICT のキーと残高・上限を分けるため、体験版用のプロジェクト（または組織）でキーを作り、月の上限を設定する。地獄のICT のキーを使い回さない。
+2. **D1 と R2 を明示して作る。**
+
+   ```sh
+   cd apps/worker
+   pnpm exec wrangler d1 create hell-company
+   pnpm exec wrangler r2 bucket create hell-company-sounds
+   ```
+
+   作ったあとに`database_id`を`wrangler.jsonc`へ足すかは別に決める（書かなければ`database_name`で既存の DB を探して束ねる）。
+3. **音源を入れる。** リポジトリ直下の`assets/sounds/`に7点を置いて、リポジトリ直下で`bash scripts/upload-sounds.sh --env hell-company`（手順2から続けるなら、先に`cd ../..`で戻る）。
+4. **secret を登録する。** 地獄のICT と同じ名前（`OPENAI_API_KEY`は手順1のキー、`EVENT_NO`・`TEAM_MAX`・`ADMIN_TOKEN`、使うなら予備キーなど。各節）を、`--env hell-company`を付けて登録する。
+
+   ```sh
+   cd apps/worker
+   pnpm exec wrangler secret put OPENAI_API_KEY --env hell-company
+   pnpm exec wrangler secret put EVENT_NO --env hell-company
+   ```
+
+   Worker がまだ無いとき、wrangler 4.169.1 の`secret put`は「Worker が無いので作って secret を足すか」と確かめ、何もしない空の Worker（`export default { fetch() {} }`。束縛も migrations も無い）を作ってから登録する（`createDraftWorker`）。最初の確認には yes と答える。secret はデプロイで消えないので、次の初回のデプロイへそのまま引き継がれる。
+5. **初回のデプロイ。** リポジトリ直下で`pnpm deploy:prod --env hell-company`（手順4から続けるなら、先に`cd ../..`で戻る。1-6b のあと。smoke の検査先を体験版の URL にするのも 1-6b で決める）。smoke を手で流し直すときは体験版の URL を明示して渡す——`.deploy.env`を読み込むと`HELL_ICT_PROD_URL`は地獄のICT の URL なので、地獄のICT を検査して通ってしまう。
+
+   ```sh
+   HELL_ICT_PROD_URL=https://<hell-company の URL> HELL_ICT_EXPECTED_SCENARIO=<体験版のシナリオの id> bash scripts/smoke-prod.sh
+   ```
+
+   新しい Worker には、地獄のICT から引き継いだ migrations（`v1`で`HarnessCounter`を作り、`v2`でそれを消して`TeamRoom`・`RaceLeaderboard`を作る）がまとめて当たる。`HarnessCounter`のクラスはもうコードに無い。これをデプロイが断ったら、`env.hell-company`に`migrations`を書いて上書きする（例: `[{ "tag": "v1", "new_sqlite_classes": ["TeamRoom", "RaceLeaderboard"] }]`）。
+6. **当日のあとに workers.dev をオフにする。** ダッシュボードの Workers & Pages →`hell-company`→ Settings → Domains & Routes で workers.dev を無効にする。
+
 ### ゲームマスターのリセット（`ADMIN_TOKEN`）
 
 チェックポイントは後退を拒否するため、同じコードでテストプレイをやり直せない。また当日、2チームが同じコードへ入ってしまったといった事故から復旧する手段が要る。そのための経路が`POST /api/gm/teams/:code/reset`と`POST /api/gm/teams/by-public-id/:publicId/reset`である。**リハーサルのやり直しと事故の復旧のためのものであり、本番当日は原則として使わない。**

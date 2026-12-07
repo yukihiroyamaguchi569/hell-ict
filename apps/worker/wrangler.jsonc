@@ -92,4 +92,46 @@
     "enabled": true,
     "head_sampling_rate": 1,
   },
+  // 体験版の出し先。出すときは `--env hell-company`。リソース（D1・R2・secret）は
+  // 承認のあとに明示して作る（docs/development-harness.md「体験版の Worker（hell-company）」）。
+  // 指定なし（`--env` も `CLOUDFLARE_ENV` も無し）は、これまでどおり上の地獄のICT（hell-ict）。
+  // main・compatibility_*・assets・migrations・observability は上から引き継がれる。
+  // vars・d1_databases・r2_buckets・durable_objects は引き継がれないので、ここへ同じ形で写す。
+  "env": {
+    "hell-company": {
+      "name": "hell-company",
+      "vars": {
+        "OPENAI_BASE_URL": "https://api.openai.com/v1",
+        "OPENAI_MODEL": "gpt-4.1-mini",
+      },
+      "r2_buckets": [
+        {
+          "binding": "SOUNDS",
+          "bucket_name": "hell-company-sounds",
+        },
+      ],
+      // database_id はまだ書かない。D1 はまだ作っていないので、書ける ID が無い。
+      // wrangler は database_name で既存の DB を探して束ねるが、見つからないと自動で
+      // 作ってしまうので、デプロイの前に `wrangler d1 create hell-company` で作っておく。
+      // 作ったあとに ID を足すかは別に決める。
+      "d1_databases": [
+        {
+          "binding": "PROGRESS_DB",
+          "database_name": "hell-company",
+        },
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "TEAM_ROOM",
+            "class_name": "TeamRoom",
+          },
+          {
+            "name": "RACE_LEADERBOARD",
+            "class_name": "RaceLeaderboard",
+          },
+        ],
+      },
+    },
+  },
 }
