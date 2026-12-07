@@ -43,6 +43,9 @@ const BOARDS: Board[] = [
 
 const BASE = "http://board.test";
 
+/** The course GET /api/progress/stops returns under the full play order. */
+const COURSE = { stops: ["Prologue", "S1", "S2", "S3", "S4", "S5", "S6", "Final"], goalPos: 7 };
+
 /** 各APIが返す空の結果。形の検証を通る最小のもの。 */
 const EMPTY_BODY: Record<string, unknown> = {
   "/api/progress/summary": { teams: [], events: [] },
@@ -80,6 +83,10 @@ const openBoard = async (
     const url = new URL(route.request().url());
     if (url.pathname === board.page) {
       await route.fulfill({ contentType: "text/html; charset=utf-8", body: board.html });
+      return;
+    }
+    if (url.pathname === "/api/progress/stops") {
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify(COURSE) });
       return;
     }
     if (url.pathname === board.api) {
