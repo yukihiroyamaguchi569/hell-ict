@@ -661,6 +661,8 @@ describe("伏せ字と送信前の検査が探す個人情報", () => {
     ["生年月日の前後に文字がある", { ...valid, birthDates: ["2001年2月3日生"] }],
     ["空の氏名", { ...valid, patientNames: [""] }],
     ["空の家族の氏名", { ...valid, familyNames: [""] }],
+    ["空白だけの氏名", { ...valid, patientNames: [" "] }],
+    ["全角空白だけの家族の氏名", { ...valid, familyNames: ["\u3000"] }],
     ["欄が足りない", { patientNames: [], birthDates: [] }],
     ["知らない欄がある", { ...valid, phones: ["090-1111-2222"] }],
   ])("%s値は拒む", (_, value) => {
