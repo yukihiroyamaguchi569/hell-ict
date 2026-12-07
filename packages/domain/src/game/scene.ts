@@ -1,4 +1,5 @@
 import type { GameStageId, PenaltyStatus, TrapStageId } from "../schemas/game.js";
+import { isTrapStage, nextGameStage } from "./stage-order.js";
 
 /**
  * Which scene a team's state puts on screen (Issue #238, V1 decision G). Pure: the screen draws
@@ -49,20 +50,8 @@ export interface SceneFacts {
   readonly inbox: unknown;
 }
 
-const isTrapStage = (stage: GameStageId): stage is TrapStageId => stage === "s3" || stage === "s5";
-
 const isHandoverStage = (stage: PlayedStageId): boolean =>
   HANDOVER_STAGE_IDS.some((handover) => handover === stage);
-
-/** The stage after each played stage (GAME_STAGE_IDS order; a test keeps the two in step). */
-const NEXT_STAGE = {
-  s1: "s2",
-  s2: "s3",
-  s3: "s4",
-  s4: "s5",
-  s5: "s6",
-  s6: "final",
-} as const satisfies Readonly<Record<PlayedStageId, GameStageId>>;
 
 const prologueScene = (facts: SceneFacts): TeamGameScene =>
   facts.inbox === null ? { kind: "welcome" } : { kind: "inbox" };
@@ -80,7 +69,7 @@ const playedScene = (facts: SceneFacts, stage: PlayedStageId): TeamGameScene => 
   return {
     kind: "clear-sequence",
     stage,
-    next: NEXT_STAGE[stage],
+    next: nextGameStage(stage),
     handover: isHandoverStage(stage),
   };
 };

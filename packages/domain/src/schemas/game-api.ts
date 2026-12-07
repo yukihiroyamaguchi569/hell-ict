@@ -1,7 +1,8 @@
 import { z } from "zod";
 
+import { LAST_STAGE_POSITION } from "../game/stage-order.js";
 import { epochMsSchema } from "../stages/deadline.js";
-import { gameEventSchema, gameStagePosition } from "./game.js";
+import { gameEventSchema } from "./game.js";
 import { stageAiSchema } from "./stage-chat.js";
 import {
   teamGameJudgementSchema,
@@ -18,7 +19,7 @@ import {
 const gameViewFields = {
   state: teamGameViewStateSchema,
   /** The stop on the race band (the mock's `pos`, 0〜7). */
-  pos: z.number().int().min(0).max(gameStagePosition("final")),
+  pos: z.number().int().min(0).max(LAST_STAGE_POSITION),
   /** The server's clock when it answered: the screen aligns its countdowns to it. */
   serverNow: epochMsSchema,
   /** The AI of the current stage: the only conversation the screen shows. */
