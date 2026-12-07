@@ -8,7 +8,7 @@
 
 現在は企画段階。企画方針の正典は scenario repo の `docs/企画書.md` であり、バージョンは同ファイルのヘッダーを正とする。
 
-- 設計文書（企画書・シナリオ・UI・キャラクター・教材・テストプレイの記録）は、private repo `hell-ict-scenario`（以下 scenario repo。手元は `~/hell-ai/hell-ict-scenario`）の `docs/` にある。このファイルで「scenario repo の `docs/…`」と書いたものはそこを指す。public の hell-ict の `docs/` には、`docs/development-harness.md` と `docs/p1b-minimal-team-state.md` だけを置く。
+- 設計文書（企画書・シナリオ・UI・キャラクター・教材・テストプレイの記録）は、private repo `hell-ict-scenario`（以下 scenario repo。手元は `~/hell-ai/hell-ict-scenario`）の `docs/` にある。このファイルで「scenario repo の `docs/…`」と書いたものはそこを指す。public の hell-ict の `docs/` には、仕組みの文書（`docs/development-harness.md`、`docs/p1b-minimal-team-state.md`、`docs/minigame-modules.md`、`docs/ui-rules.md`）だけを置く。
 - Issue・PR の番号のうち #394 以前は `hell-ict-archive`（private）のものである。
 
 ## 大前提
@@ -35,6 +35,11 @@
 - PII検知はOpenAIへ送信する前にWorkers側で止める。Stage 5のダミー個人情報を実際に外部へ送信しない。
 - Stage 3の罠をモデルの気まぐれに依存させず、復旧も外部ツールへ依存させない。仕組みの詳細は scenario repo の設計文書を正とする。
 - AIチャットは今のステージの1本だけを表示する。過去ステージの会話は見せない（現在地の迷いを避ける）。
+
+## 画面を作る・直すときは画面のルールに従う
+
+- 画面（`apps/web`）を作る・直す前に `docs/ui-rules.md` を読み、その決まりに従う。同じ指摘を2度受けたら、画面を直す前にそのファイルへルールを足す。
+- ミニゲームの分け方と共通の部品は `docs/minigame-modules.md` を正とする（2026-12-08 決定）。
 
 ## コードは小さな責務と明示的な境界で構成する
 
