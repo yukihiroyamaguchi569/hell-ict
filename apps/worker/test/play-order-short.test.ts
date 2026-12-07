@@ -1,4 +1,4 @@
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { gameEventSchema, publicTeamId } from "@hell-ict/domain";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { recordGameProgress } from "../src/progress.js";
 import { progressStopsSchema } from "../src/progress-stops.js";
 import { advance, applied, CLEAR, command, POLITE_REPLY, send } from "./game-command-support.js";
 import { clock } from "./game-support.js";
-import { get, postJson } from "./support.js";
+import { get, postJson, TEST_ORIGIN } from "./support.js";
 
 /*
  * The Worker under another scenario's play order: content's `scenarioSteps` is replaced with
@@ -54,6 +54,25 @@ const progressRows = async (teamCode: string) => {
 const summaryTeamsSchema = z.object({
   teams: z.array(z.object({ publicId: z.string(), pos: z.number() }).loose()),
 });
+
+const ADMIN_TOKEN = "test-admin-token-0123456789abcdef";
+
+const gmGet = async (path: string, token: string | null): Promise<Response> => {
+  const saved = { ADMIN_TOKEN: env.ADMIN_TOKEN, EVENT_NO: env.EVENT_NO };
+  Object.assign(env, { ADMIN_TOKEN, EVENT_NO: "71" });
+  try {
+    return await exports.default.fetch(
+      new Request(`${TEST_ORIGIN}${path}`, {
+        headers:
+          token === null
+            ? { "Sec-Fetch-Site": "same-origin" }
+            : { "Sec-Fetch-Site": "same-origin", Authorization: `Bearer ${token}` },
+      }),
+    );
+  } finally {
+    Object.assign(env, saved);
+  }
+};
 
 describe("進捗の停留所（短い並び）", () => {
   it("pos は並びの何番目かで、画面 id はステージのまま", async () => {
@@ -129,6 +148,33 @@ describe("GM の画面が読む停留所（GET /api/progress/stops、短い並�
       stops: ["Prologue", "S2", "S3", "Final"],
       goalPos: 3,
     });
+  });
+});
+
+describe("表彰の集計（GET /api/gm/debrief/*、短い並び）", () => {
+  it.each(["/api/gm/debrief/results", "/api/gm/debrief/handover"])(
+    "%s は「このシナリオには集計が無い」と 501 で返し、集計を返さない",
+    async (path) => {
+      const response = await gmGet(path, ADMIN_TOKEN);
+      expect(response.status).toBe(501);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      const body = z
+        .object({ message: z.string() })
+        .strict()
+        .parse(await response.json());
+      expect(body.message).toBe("このシナリオには表彰の集計がありません。");
+    },
+  );
+
+  it("トークンが無ければ、ほかの GM の経路と同じ 404（集計の有無も明かさない）", async () => {
+    const response = await gmGet("/api/gm/debrief/results", null);
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe("Not found");
+  });
+
+  it("未知の GM の経路は、トークンを通っていても 404 のまま", async () => {
+    const response = await gmGet("/api/gm/debrief/unknown", ADMIN_TOKEN);
+    expect(response.status).toBe(404);
   });
 });
 

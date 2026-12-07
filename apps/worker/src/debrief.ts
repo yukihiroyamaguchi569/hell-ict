@@ -1,3 +1,4 @@
+import { PLAY_ORDER } from "@hell-ict/domain";
 import { z } from "zod";
 
 import auditAwardSql from "../aggregation/audit-award.sql";
@@ -94,11 +95,23 @@ const DEBRIEF_ROUTES: Readonly<
   "/api/gm/debrief/handover": handover,
 };
 
-/** トークン→経路→開催回→集計の順に判定する。応答のヘッダーはhandleGmGetが足す。 */
+/**
+ * The play order the SQL in aggregation/ is written for: it picks stops by position (Stage 3 at
+ * pos 3 and 4, the goal at pos 7) and the Stage 3 trap. A scenario with another order has no
+ * awards, and the API says so instead of running SQL that would read the wrong stops.
+ */
+const AGGREGATED_PLAY_ORDER = ["prologue", "s1", "s2", "s3", "s4", "s5", "s6", "final"] as const;
+
+const HAS_AGGREGATION =
+  PLAY_ORDER.length === AGGREGATED_PLAY_ORDER.length &&
+  PLAY_ORDER.every((stage, index) => stage === AGGREGATED_PLAY_ORDER[index]);
+
+/** トークン→経路→シナリオ→開催回→集計の順に判定する。応答のヘッダーはhandleGmGetが足す。 */
 const respondGmGet = async (request: Request, env: Env, url: URL): Promise<Response> => {
   if (!(await isGmAuthorized(request, env))) return notFound();
   const route = DEBRIEF_ROUTES[url.pathname];
   if (route === undefined) return notFound();
+  if (!HAS_AGGREGATION) return error("このシナリオには表彰の集計がありません。", 501);
   const eventNo = parseEventNo(env.EVENT_NO);
   if (eventNo === null) {
     return error(
