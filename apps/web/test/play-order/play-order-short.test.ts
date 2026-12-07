@@ -3,7 +3,7 @@ import type { GameEvent } from "@hell-ict/domain";
 import { describe, expect, it, vi } from "vitest";
 import { effectScope } from "vue";
 
-import { BAND_HOLD_MS, useRedBand } from "../../src/composables/use-red-band.js";
+import { BAND_HOLD_MS, bandStageOf, useRedBand } from "../../src/composables/use-red-band.js";
 import { raceElapsedMs, shellFacts, shellView } from "../../src/shell/shell-view.js";
 import { sharedFolderItems } from "../../src/viewer/shared-folder-view.js";
 import { FakeScheduler, START_MS } from "../fakes.js";
@@ -98,6 +98,18 @@ describe("短い並び: 赤い帯", () => {
     scheduler.advanceBy(BAND_HOLD_MS.s2);
     expect(band?.phase.value).toBe("out");
     scope.stop();
+  });
+});
+
+describe("短い並び: 赤い帯は並びに無いステージでは出さない", () => {
+  it("帯を持つ Stage 4 でも、並びに無ければ入場の出来事で帯を選ばない", () => {
+    const entered = (stage: "s3" | "s4"): GameEvent => ({
+      type: "stage-entered",
+      stage,
+      at: instant(START_MS),
+    });
+    expect(bandStageOf([entered("s4")])).toBeNull();
+    expect(bandStageOf([entered("s3"), entered("s4")])).toBe("s3");
   });
 });
 
