@@ -16,6 +16,13 @@
 # （scripts/lib/scenario-overlay.sh）。
 set -euo pipefail
 
+# 引数は受け付けない。出し先は地獄のICT だけで、体験版（--env hell-company）は 1-6b で足す。
+# 読み飛ばすと、体験版を指定したつもりで地獄のICT を書き換えてしまう。
+if [ "$#" -gt 0 ]; then
+  echo "ERROR: 引数は受け付けない（受け取ったもの: $*）。出し先は地獄のICT だけで、--env には未対応。" >&2
+  exit 2
+fi
+
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${repo_root}"
 # shellcheck source=scripts/lib/deploy-checks.sh

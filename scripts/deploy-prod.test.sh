@@ -198,7 +198,7 @@ for cmd in pnpm gh wrangler; do
 done
 run_deploy() {
   : >"${calls}"
-  env -u HELL_ICT_PROD_URL -u HELL_ICT_SCENARIO_DIR -u HELL_ICT_SCENARIO_REF PATH="${stub_bin}:${PATH}" bash "${deploy_root}/scripts/deploy-prod.sh" 2>&1
+  env -u HELL_ICT_PROD_URL -u HELL_ICT_SCENARIO_DIR -u HELL_ICT_SCENARIO_REF PATH="${stub_bin}:${PATH}" bash "${deploy_root}/scripts/deploy-prod.sh" ${1+"$@"} 2>&1
 }
 
 if out="$(run_deploy)"; then
@@ -227,6 +227,23 @@ elif ! grep -qF "HELL_ICT_PROD_URL が無い" <<<"${out}" && grep -qF "gh が未
 else
   ng ".deploy.env があれば変数の確認を通る（${out}）"
 fi
+
+# 引数（体験版の --env など）は、1-6b で対応するまで何もせずに止まる。読み飛ばして
+# 地獄のICT へ出してしまわないため。
+# .deploy.env がそろった状態で試す（引数を読み飛ばせば gh の確認へ進んでしまう）。
+for args in "--env hell-company" "--env=hell-company" "extra"; do
+  # shellcheck disable=SC2086 # split the case into separate arguments on purpose
+  if out="$(run_deploy ${args})"; then
+    ng "引数（${args}）があれば何もせずに止まる"
+  else
+    code=$?
+    if [ "${code}" = 2 ] && grep -qF "引数は受け付けない" <<<"${out}" && [ ! -s "${calls}" ]; then
+      ok "引数（${args}）があれば何もせずに止まる"
+    else
+      ng "引数（${args}）があれば何もせずに止まる（終了コード ${code}、${out}）"
+    fi
+  fi
+done
 
 if [ "$(
   unset HELL_ICT_PROD_URL
