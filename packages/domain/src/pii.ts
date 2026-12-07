@@ -18,14 +18,17 @@ type PiiPattern = { readonly label: PiiLabel; readonly re: RegExp };
  *
  * 氏名は列挙で検知する——汎用の日本人名ヒューリスティックにはしない（誤検知でゲームが
  * 壊れる方が害が大きい）。参加者が貼り付けるのは画面に出た名前そのものなので、
- * シナリオは画面に出す教材と同じ値から protectedData を作る。
+ * シナリオは画面に出す教材と同じ値から protectedData を作る。氏名に正規表現の記号
+ * （`.`・`(`・`|` など）があっても文字どおりに探すよう、先にエスケープする。
  */
-const nameSource = (fullName: string): string => fullName.replace(" ", "\\s*");
+const nameSource = (fullName: string): string =>
+  fullName.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(" ", "\\s*");
 
 /**
  * 生年月日を、表記ゆれを吸収した正規表現の本体へ組み立てる。
  * 「YYYY年M月D日」に加え、記号区切り（1950/4/8・1950-04-08・1950.4.8）と
- * 月日のゼロ詰め（3ではなく03）を許容する。前後を数字境界で挟み、長い数値列の
+ * 月日のゼロ詰め（3ではなく03）を許容する。protectedData 側の月日がゼロ詰めでも
+ * 同じく両方の表記に一致する。前後を数字境界で挟み、長い数値列の
  * 途中から切り出して一致することを防ぐ。
  *
  * 汎用の日付パターン（`\d{4}年\d{1,2}月\d{1,2}日`）は使わない——研修当日の日付を
@@ -40,7 +43,10 @@ const dobSource = (dob: string): string => {
   if (year === undefined || month === undefined || day === undefined) {
     throw new Error(`生年月日「${dob}」が想定の書式（YYYY年M月D日）ではありません。`);
   }
-  const optionalZero = (value: string): string => (value.length === 1 ? `0?${value}` : value);
+  const optionalZero = (value: string): string => {
+    const digits = String(Number(value));
+    return digits.length === 1 ? `0?${digits}` : digits;
+  };
   const m = optionalZero(month);
   const d = optionalZero(day);
   return `(?<!\\d)${year}(?:年${m}月${d}日|[-/.]${m}[-/.]${d}(?!\\d))`;

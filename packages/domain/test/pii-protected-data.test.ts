@@ -9,8 +9,8 @@ import { containsPii, detectPii, PII_REDACTION, piiPatterns, redactPii } from ".
  * family name at all (an empty pattern would match every text).
  */
 const data = vi.hoisted(() => ({
-  patientNames: ["試験 花子", "見本 次郎"],
-  birthDates: ["2001年2月3日"],
+  patientNames: ["試験 花子", "見本 次郎", "Q.A 三郎", "見本(仮) 四郎"],
+  birthDates: ["2001年2月3日", "1999年03月10日"],
   familyNames: [],
 }));
 
@@ -37,6 +37,20 @@ describe("Stage 5 の教材を使わない protectedData", () => {
       expect(detectPii(`${dob}生まれ`)).toBe("生年月日");
     },
   );
+
+  it.each(["1999年3月10日", "1999年03月10日", "1999/3/10", "1999-03-10"])(
+    "ゼロ詰めで書いた生年月日も、ゼロ詰めしない表記「%s」とともに止める",
+    (dob) => {
+      expect(detectPii(`${dob}生まれ`)).toBe("生年月日");
+    },
+  );
+
+  it("氏名の正規表現の記号は文字どおりに探す", () => {
+    expect(detectPii("Q.A三郎さん")).toBe("患者氏名");
+    expect(detectPii("見本(仮)四郎さん")).toBe("患者氏名");
+    expect(detectPii("QxA三郎さん")).toBeNull();
+    expect(detectPii("見本仮四郎さん")).toBeNull();
+  });
 
   it("電話番号は値を持たなくても汎用の型で止める", () => {
     expect(detectPii("連絡先は090-1111-2222")).toBe("電話番号");
