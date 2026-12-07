@@ -1,4 +1,5 @@
 import { stageEntryBands } from "@hell-ict/content";
+import { isStageInPlay } from "@hell-ict/domain";
 import type { GameEvent } from "@hell-ict/domain";
 import { computed, onScopeDispose, ref } from "vue";
 import type { ComputedRef } from "vue";
@@ -34,11 +35,12 @@ export const BAND_FADE_MS = 400;
 
 const isBandStage = (stage: string): stage is BandStage => Object.hasOwn(stageEntryBands, stage);
 
-/** The band a batch of events calls for: the last stage entered that has one. */
+/** The band a batch of events calls for: the last stage entered that has one and is in play. */
 export const bandStageOf = (events: readonly GameEvent[]): BandStage | null => {
   let found: BandStage | null = null;
   for (const event of events) {
-    if (event.type === "stage-entered" && isBandStage(event.stage)) found = event.stage;
+    if (event.type !== "stage-entered" || !isStageInPlay(event.stage)) continue;
+    if (isBandStage(event.stage)) found = event.stage;
   }
   return found;
 };

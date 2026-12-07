@@ -4,6 +4,7 @@ import {
   shellStages,
   type ShellMode,
 } from "@hell-ict/content";
+import { FIRST_GAME_STAGE, nextGameStage } from "@hell-ict/domain";
 import type { GameStageId, PenaltyStatus, TeamGameViewState } from "@hell-ict/domain";
 
 /*
@@ -125,14 +126,31 @@ export const rightPaneAttrs = (
 ): { readonly "aria-hidden"?: "true"; readonly inert?: true } =>
   right === "collapsed" ? { "aria-hidden": "true", inert: true } : {};
 
+/** The stage whose start starts the race: the one after the Prologue in play order. */
+const RACE_STAGE = nextGameStage(FIRST_GAME_STAGE);
+
+/**
+ * When the race started (server epoch ms), or `null` before. Stage 1 starts when the team accepts
+ * the director's briefing (mock `s1Begin` → `startClock`, the `s1.start` command here), not when
+ * it is entered; any other stage starts when it is entered. The order never has the Prologue
+ * twice: that check only narrows the type for `enteredAt`, which has no Prologue.
+ */
+const raceStartMs = (state: TeamGameViewState): number | null => {
+  if (RACE_STAGE === "s1") return state.s1?.stageStartedAt ?? null;
+  const entered = RACE_STAGE === "prologue" ? undefined : state.enteredAt[RACE_STAGE];
+  return entered === undefined ? null : Date.parse(entered);
+};
+
 /**
  * How long the team has been racing, by the server's clock: `null` while the clock is stopped.
- * The race starts when the team accepts the director's briefing of Stage 1 (mock `s1Begin` →
- * `startClock`, the `s1.start` command here) and never stops after that — Final included, as in
- * the mock's `go()`. Before it (entry, welcome, inbox, the briefing) the clock shows `--:--`.
+ * The race starts with the stage after the Prologue (`raceStartMs`) and never stops after that —
+ * Final included, as in the mock's `go()`. Before it (entry, welcome, inbox, the briefing) the
+ * clock shows `--:--`.
  */
-export const raceElapsedMs = (state: TeamGameViewState, serverNowMs: number): number | null =>
-  state.s1 === null ? null : serverNowMs - state.s1.stageStartedAt;
+export const raceElapsedMs = (state: TeamGameViewState, serverNowMs: number): number | null => {
+  const startMs = raceStartMs(state);
+  return startMs === null ? null : serverNowMs - startMs;
+};
 
 /** The race clock (mock `startClock`/`stopClock`): `--:--` while it is not running, else MM:SS. */
 export const clockText = (elapsedMs: number | null): string => {
