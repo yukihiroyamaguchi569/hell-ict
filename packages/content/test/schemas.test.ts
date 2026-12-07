@@ -6,6 +6,7 @@ import {
   fieldEchoSchema,
   fullscreenArtSchema,
   portraitSchema,
+  scenarioStepsSchema,
   stage1MailSchema,
   viewerDocSchema,
   viewerTableSchema,
@@ -161,5 +162,32 @@ describe("fieldEchoSchema", () => {
     ["役職が空", { ...echo, role: "" }],
   ])("%sを拒否する", (_label, value) => {
     expect(fieldEchoSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("scenarioStepsSchema", () => {
+  it.each([
+    ["カタログ全部（今の並び）", ["prologue", "s1", "s2", "s3", "s4", "s5", "s6", "final"]],
+    ["短い並び", ["prologue", "s2", "s3", "final"]],
+    ["入れ替えた並び", ["prologue", "s3", "s1", "final"]],
+    ["着任とゴールだけ", ["prologue", "final"]],
+  ])("%sを受け付ける", (_label, value) => {
+    expect(scenarioStepsSchema.parse(value)).toEqual(value);
+  });
+
+  it.each([
+    ["空", []],
+    ["カタログに無い id", ["prologue", "s7", "final"]],
+    ["同じ id を 2 回", ["prologue", "s1", "s1", "final"]],
+    ["final を 2 回", ["prologue", "final", "final"]],
+    ["prologue が先頭でない", ["s1", "prologue", "final"]],
+    ["prologue が無い", ["s1", "final"]],
+    ["final が末尾でない", ["prologue", "final", "s1"]],
+    ["final が無い", ["prologue", "s1"]],
+    ["prologue だけ", ["prologue"]],
+    ["文字列でない要素", ["prologue", 1, "final"]],
+    ["配列でない", "prologue"],
+  ])("%sを拒否する", (_label, value) => {
+    expect(scenarioStepsSchema.safeParse(value).success).toBe(false);
   });
 });
