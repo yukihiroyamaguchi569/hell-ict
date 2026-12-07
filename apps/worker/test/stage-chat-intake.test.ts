@@ -12,7 +12,7 @@ import { DEFAULT_CHAT_RATE_LIMIT } from "../src/guard.js";
 import { handleStageChatMessage } from "../src/stage-chat.js";
 import type { TeamRoom } from "../src/team-room.js";
 import { playTo } from "./game-command-support.js";
-import { clock } from "./game-support.js";
+import { clock, gameOf } from "./game-support.js";
 import { TEST_ORIGIN } from "./support.js";
 import { PII_NAME } from "./pii-support.js";
 
@@ -106,6 +106,36 @@ describe("Stage 4 の送信前PIIゲート（移動の前後で変わらない�
     expect(httpErrorSchema.parse(await response.json()).code).toBe("pii_blocked");
     expect(gateway.requests).toHaveLength(0);
     expect(await chatTables(teamCode)).toEqual(before);
+  });
+});
+
+describe("止めたら罠の印（ステージのAIの設定の blockedIsTrap）", () => {
+  it("印の無い罠のステージ（Stage 3）では、止めても罠にならず、チャットが止まるだけ", async () => {
+    const teamCode = "680005";
+    await playTo(teamCode, "s3");
+    const before = await gameOf(teamCode);
+    const gateway = new FakeAiGateway([{ kind: "success", response: "応答" }]);
+    const response = await post(teamCode, message(`${PII_NAME}さんの件`), gateway);
+    expect(response.status).toBe(422);
+    expect(httpErrorSchema.parse(await response.json()).code).toBe("pii_blocked");
+    expect(gateway.requests).toHaveLength(0);
+    const after = await gameOf(teamCode);
+    expect(after.state).toEqual(before.state);
+    expect(after.state.game.penalties).toEqual({ s3: "none", s5: "none" });
+  });
+
+  it("印のあるステージ（Stage 5）では、止めると罠になり罰が始まる。AIは1回も呼ばない", async () => {
+    const teamCode = "680006";
+    await playTo(teamCode, "s5");
+    const gateway = new FakeAiGateway([{ kind: "success", response: "応答" }]);
+    const response = await post(teamCode, message(`${PII_NAME}さんの件`), gateway);
+    expect(response.status).toBe(422);
+    expect(httpErrorSchema.parse(await response.json()).code).toBe("pii_blocked");
+    expect(gateway.requests).toHaveLength(0);
+    expect((await gameOf(teamCode)).state.game.penalties).toEqual({
+      s3: "none",
+      s5: "in-progress",
+    });
   });
 });
 

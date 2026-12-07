@@ -1,4 +1,4 @@
-import { inboxMailIdSchema, inboxSettleAt } from "@hell-ict/domain";
+import { inboxMailIdSchema, inboxSettleAt, nextGameStage } from "@hell-ict/domain";
 import type { InboxMailId, InboxState } from "@hell-ict/domain";
 import { computed, onScopeDispose, readonly, ref, shallowRef, watch } from "vue";
 import type { ComputedRef, Ref } from "vue";
@@ -55,8 +55,8 @@ const settleIsOver = (outcome: SendOutcome): boolean => {
 /**
  * The Prologue's inbox: replies, drafts kept in sessionStorage (`hellVueInbox:<code>`), the
  * deadline reported on the server's clock (`inbox.settle`: `GET /game` never judges), and the
- * move to Stage 1 once the Prologue is cleared (`advance`: the scene stays on the inbox, so no
- * clear effect sends it).
+ * move to the next stage in play once the Prologue is cleared (`advance`: the scene stays on the
+ * inbox, so no clear effect sends it).
  */
 export const usePrologue = (context: StageContext): Prologue => {
   const { session, serverNow, scheduler, mail } = context;
@@ -175,8 +175,8 @@ export const usePrologue = (context: StageContext): Prologue => {
     });
   });
 
-  // Cleared: on to Stage 1. One commandId for this stay, so a resend after no answer comes back
-  // `duplicate` if the first one was applied after all.
+  // Cleared: on to the next stage in play. One commandId for this stay, so a resend after no
+  // answer comes back `duplicate` if the first one was applied after all.
   let advanceId: string | null = null;
   let advancing = false;
   const sendAdvance = (): void => {
@@ -184,7 +184,7 @@ export const usePrologue = (context: StageContext): Prologue => {
     advancing = true;
     advanceId ??= session.newCommandId();
     void session
-      .send({ type: "advance", from: "prologue", to: "s1" }, advanceId)
+      .send({ type: "advance", from: "prologue", to: nextGameStage("prologue") }, advanceId)
       .then((outcome) => {
         advancing = false;
         if (outcome.kind === "unavailable") later(sendAdvance, ADVANCE_RETRY_MS);

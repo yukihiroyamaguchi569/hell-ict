@@ -2,10 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { stageClears, stageEntryBands } from "../../packages/content/src/index.js";
 import {
-  GAME_STAGE_IDS,
   gameCommandResponseSchema,
-  gameStagePosition,
   gameViewResponseSchema,
+  nextGameStage,
 } from "../../packages/domain/src/index.js";
 import { gameView, type PLAYED, serverNow } from "./game-view";
 import { enterTeam, uniqueTeamCode } from "./helpers";
@@ -36,7 +35,7 @@ interface FakeGame {
 const fakeGame = async (page: Page, stage: (typeof PLAYED)[number]): Promise<FakeGame> => {
   const base = serverNow();
   const game: FakeGame = { view: gameView(stage, true, base), advances: [] };
-  const next = GAME_STAGE_IDS[gameStagePosition(stage) + 1] ?? "final";
+  const next = nextGameStage(stage);
   await page.route("**/api/teams/*/game", async (route) => {
     await route.fulfill({
       json: gameViewResponseSchema.parse({ ...game.view, serverNow: serverNow() }),

@@ -8,6 +8,7 @@ import {
   feverRowSchema,
   mailSchema,
   posterSchema,
+  protectedDataSchema,
   relayVoiceSchema,
   reportTokenSchema,
   scenarioStepsSchema,
@@ -603,8 +604,9 @@ describe("ステージをまたぐ整合", () => {
     return [];
   };
 
-  /** The fever list itself, its views, and the incident report about it. */
+  /** The fever list itself, its views, the incident report about it, and the gate's list. */
   const allowed = [
+    "protectedData",
     "stage5FeverRows",
     "stage5FeverTable",
     "stage5FeverSheetText",
@@ -638,5 +640,32 @@ describe("ステージをまたぐ整合", () => {
 describe("遊ぶ並び", () => {
   it("scenarioSteps は並びの決まり（scenarioStepsSchema）を満たす", () => {
     expect(scenarioStepsSchema.parse(content.scenarioSteps)).toEqual(content.scenarioSteps);
+  });
+});
+
+describe("伏せ字と送信前の検査が探す個人情報", () => {
+  it("protectedData は protectedDataSchema を満たす", () => {
+    expect(protectedDataSchema.parse(content.protectedData)).toEqual(content.protectedData);
+  });
+
+  const valid = { patientNames: ["試験 花子"], birthDates: ["2001年2月3日"], familyNames: [] };
+
+  it("空の一覧は許す（その種類を探さない）", () => {
+    expect(protectedDataSchema.safeParse(valid).success).toBe(true);
+    const empty = { patientNames: [], birthDates: [], familyNames: [] };
+    expect(protectedDataSchema.safeParse(empty).success).toBe(true);
+  });
+
+  it.each([
+    ["生年月日の書き方が違う", { ...valid, birthDates: ["2001/2/3"] }],
+    ["生年月日の前後に文字がある", { ...valid, birthDates: ["2001年2月3日生"] }],
+    ["空の氏名", { ...valid, patientNames: [""] }],
+    ["空の家族の氏名", { ...valid, familyNames: [""] }],
+    ["空白だけの氏名", { ...valid, patientNames: [" "] }],
+    ["全角空白だけの家族の氏名", { ...valid, familyNames: ["\u3000"] }],
+    ["欄が足りない", { patientNames: [], birthDates: [] }],
+    ["知らない欄がある", { ...valid, phones: ["090-1111-2222"] }],
+  ])("%s値は拒む", (_, value) => {
+    expect(protectedDataSchema.safeParse(value).success).toBe(false);
   });
 });

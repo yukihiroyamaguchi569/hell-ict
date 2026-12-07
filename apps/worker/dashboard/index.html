@@ -437,7 +437,6 @@
       (() => {
         "use strict";
 
-        const STOPS = ["Prologue", "S1", "S2", "S3", "S4", "S5", "S6", "Final"];
         // 10秒。3秒だと10チーム×2時間の集計だけで無料プランのD1 rows read
         // （500万/日）を使い切る（Issue #125）。会場前面の表示は10秒遅れで足りる。
         const POLL_MS = 10000;
@@ -453,6 +452,36 @@
         const gmToken = document.getElementById("gm-token");
         const gmSave = document.getElementById("gm-save");
         const gmStatus = document.getElementById("gm-status");
+
+        /**
+         * The race course: { stops, goalPos } from GET /api/progress/stops, in the scenario's
+         * play order. A team's pos is an index into stops. It does not change while the Worker
+         * runs, so it is fetched once, before the first summary, and kept.
+         */
+        let course = null;
+
+        const isCourse = (data) =>
+          data !== null &&
+          typeof data === "object" &&
+          Array.isArray(data.stops) &&
+          data.stops.length > 0 &&
+          data.stops.every((stop) => typeof stop === "string") &&
+          Number.isInteger(data.goalPos) &&
+          data.goalPos >= 0 &&
+          data.goalPos < data.stops.length;
+
+        const fetchCourse = async (signal) => {
+          const response = await fetch("/api/progress/stops", {
+            signal,
+            headers: { Accept: "application/json" },
+          });
+          if (!response.ok) throw new Error("HTTP " + String(response.status));
+          const data = await response.json();
+          if (!isCourse(data)) throw new Error("unexpected stops");
+          return data;
+        };
+
+        const stopIndex = (pos) => Math.min(course.stops.length - 1, Math.max(0, Number(pos) || 0));
 
         /**
          * GMモード。URLハッシュが #gm のときだけ、トークン欄と各行のリセットボタンを出す。
@@ -541,13 +570,16 @@
         };
 
         const teamRow = (team, now, rank) => {
-          const pos = Math.min(STOPS.length - 1, Math.max(0, Number(team.pos) || 0));
+          const pos = stopIndex(team.pos);
           const updated = parseUtc(team.updatedAt);
           const stale = updated !== null && now - updated >= STALE_MS;
 
           const row = el(
             "div",
-            "team" + (stale ? " stale" : "") + (pos >= 7 ? " goal" : "") + (gmMode ? " gm" : ""),
+            "team" +
+              (stale ? " stale" : "") +
+              (pos >= course.goalPos ? " goal" : "") +
+              (gmMode ? " gm" : ""),
           );
 
           row.appendChild(rankCell(rank));
@@ -557,7 +589,7 @@
           row.appendChild(name);
 
           const track = el("div", "track");
-          STOPS.forEach((label, index) => {
+          course.stops.forEach((label, index) => {
             const state = index === pos ? " here" : index < pos ? " passed" : "";
             track.appendChild(el("div", "stop" + state, label));
           });
@@ -574,9 +606,9 @@
           // resetはチームが動いた記録ではなくGMの操作なので、停留所の文型に載せない
           // （そのまま流すと pos 0 の行が「Prologue を通過」と読めてしまう）。
           if (event.kind === "reset") return teamLabel(event) + " 〔GM〕初期状態に戻しました";
-          const pos = Math.min(STOPS.length - 1, Math.max(0, Number(event.pos) || 0));
+          const pos = stopIndex(event.pos);
           const verb = KIND_TEXT[event.kind] || "を通過";
-          return teamLabel(event) + " が " + STOPS[pos] + " " + verb;
+          return teamLabel(event) + " が " + course.stops[pos] + " " + verb;
         };
 
         const eventTime = (event) => {
@@ -704,6 +736,7 @@
             controller.abort();
           }, TIMEOUT_MS);
           try {
+            if (course === null) course = await fetchCourse(controller.signal);
             const response = await fetch("/api/progress/summary", {
               signal: controller.signal,
               headers: { Accept: "application/json" },

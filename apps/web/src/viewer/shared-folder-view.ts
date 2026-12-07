@@ -1,4 +1,5 @@
 import { viewerDocs, type ViewerId } from "@hell-ict/content";
+import { isStageInPlay, PLAY_ORDER } from "@hell-ict/domain";
 import type { GameStageId } from "@hell-ict/domain";
 
 /*
@@ -49,6 +50,27 @@ const FOLDER_BY_STAGE: Readonly<Record<GameStageId, readonly ViewerId[]>> = {
   final: NONE,
 };
 
+/** The stage each document of the folder belongs to. One without a stage is never taken out. */
+const DOC_STAGE: Readonly<Partial<Record<ViewerId, GameStageId>>> = {
+  s1memo: "s1",
+  s3contaminated: "s3",
+  s3manual: "s3",
+};
+
+/**
+ * A document lies in the folder only while its stage is in play, and only at its own stage or
+ * one played after it. The Prologue is the exception: its mail announces the memo before the
+ * memo's stage is played.
+ */
+const liesInFolder = (stage: GameStageId, id: ViewerId): boolean => {
+  const owner = DOC_STAGE[id];
+  if (owner === undefined) return true;
+  if (!isStageInPlay(owner) || !isStageInPlay(stage)) return false;
+  return stage === "prologue" || PLAY_ORDER.indexOf(owner) <= PLAY_ORDER.indexOf(stage);
+};
+
 /** The documents in the folder at `stage`, top to bottom. */
 export const sharedFolderItems = (stage: GameStageId): readonly SharedFolderItem[] =>
-  FOLDER_BY_STAGE[stage].map((id) => ({ id, label: `📄 ${viewerDocs[id].name}` }));
+  FOLDER_BY_STAGE[stage]
+    .filter((id) => liesInFolder(stage, id))
+    .map((id) => ({ id, label: `📄 ${viewerDocs[id].name}` }));

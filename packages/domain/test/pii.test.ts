@@ -1,4 +1,5 @@
 import {
+  protectedData,
   stage2AddendumSheetText,
   stage2SheetText,
   stage5ChartPatient,
@@ -8,14 +9,8 @@ import {
 } from "@hell-ict/content";
 import { describe, expect, it } from "vitest";
 
-import {
-  containsPii,
-  detectPii,
-  PII_REDACTION,
-  piiPatterns,
-  redactPii,
-  stage5Patient,
-} from "../src/pii.js";
+import { containsPii, detectPii, PII_REDACTION, piiPatterns, redactPii } from "../src/pii.js";
+import { stage5Patient } from "../src/stages/s5.js";
 
 /** The chart's date of birth ("YYYY年M月D日"), split into its parts. */
 const DOB = (() => {
@@ -172,7 +167,7 @@ describe("送信前PIIゲート", () => {
 });
 
 describe("画面の教材と送信前ゲート", () => {
-  // 検知リスト（pii.ts の feverLinelistPatientNames）は content の stage5FeverRows から
+  // 検知リストは content の protectedData（このシナリオでは stage5FeverRows の氏名）から
   // 組み立てるが、公開されていないので、それを選言にした正規表現から氏名を読み戻して
   // 比べる。組み立てが崩れて1名でも落ちれば、その1名だけがゲートをすり抜ける。
   it("発熱患者一覧の14名の氏名は送信前ゲートの検知リストと過不足なく一致する", () => {
@@ -207,6 +202,39 @@ describe("画面の教材と送信前ゲート", () => {
   it("Stage 2 のラインリスト（配布版・追加分）を丸ごと貼っても止まらない", () => {
     expect(detectPii(stage2SheetText)).toBeNull();
     expect(detectPii(stage2AddendumSheetText)).toBeNull();
+  });
+});
+
+/*
+ * The patterns before protectedData, built straight from the Stage 5 material. Kept here only to
+ * pin that moving the source to protectedData changed no word the gate looks for.
+ */
+const legacyName = (fullName: string): string => fullName.replace(" ", "\\s*");
+const legacyDob = ({ year, month, day }: typeof DOB): string => {
+  const m = month.length === 1 ? `0?${month}` : month;
+  const d = day.length === 1 ? `0?${day}` : day;
+  return `(?<!\\d)${year}(?:年${m}月${d}日|[-/.]${m}[-/.]${d}(?!\\d))`;
+};
+
+describe("protectedData から組み立てた検知パターン（いまのシナリオ）", () => {
+  it("protectedData は Stage 5 の教材（発熱患者一覧の氏名、カルテの生年月日と家族）から作る", () => {
+    expect(protectedData).toEqual({
+      patientNames: stage5FeverRows.map((row) => row.name),
+      birthDates: [stage5ChartPatient.dob],
+      familyNames: [stage5ChartPatient.familyName],
+    });
+  });
+
+  it("検知パターンは、Stage 5 の教材から直接組み立てていたときと同じ（ラベル・順・正規表現）", () => {
+    const legacy = [
+      ["患者氏名", new RegExp(stage5FeverRows.map((row) => legacyName(row.name)).join("|"))],
+      ["生年月日", new RegExp(legacyDob(DOB))],
+      ["電話番号", /(?<!\d)0\d{1,3}[- \u3000]?\d{2,4}[- \u3000]?\d{4}(?!\d)/],
+      ["ご家族の氏名", new RegExp(legacyName(stage5ChartPatient.familyName))],
+    ] as const;
+    expect(piiPatterns.map(({ label, re }) => [label, re.source, re.flags])).toEqual(
+      legacy.map(([label, re]) => [label, re.source, re.flags]),
+    );
   });
 });
 

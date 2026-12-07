@@ -10,7 +10,7 @@ import {
 } from "../../src/game/stage-ai.js";
 import { initialTeamGameState } from "../../src/game/team-game.js";
 import type { ChatSnapshot } from "../../src/schemas/chat.js";
-import { GAME_STAGE_IDS, gameInstantSchema } from "../../src/schemas/game.js";
+import { GAME_STAGE_IDS, gameInstantSchema, isTrapStage } from "../../src/schemas/game.js";
 import type { GameStageId } from "../../src/schemas/game.js";
 import { stageChatCommandSchema } from "../../src/schemas/stage-chat.js";
 import type { StageChatCommand } from "../../src/schemas/stage-chat.js";
@@ -79,6 +79,12 @@ describe("ステージごとのAI（モックの STAGE_THREAD_TITLES・sendAI・
       ["s6", null],
       ["final", null],
     ]);
+  });
+
+  it("送信前の検査で止めたら罠になるのは Stage 5 だけで、印は罠のステージにしか無い", () => {
+    const marked = GAME_STAGE_IDS.filter((stage) => stageAiPlan(stage)?.blockedIsTrap === true);
+    expect(marked).toEqual(["s5"]);
+    expect(marked.every(isTrapStage)).toBe(true);
   });
 });
 
