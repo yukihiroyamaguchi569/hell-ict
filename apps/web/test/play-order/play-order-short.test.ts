@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { effectScope } from "vue";
 
 import { BAND_HOLD_MS, useRedBand } from "../../src/composables/use-red-band.js";
-import { shellFacts, shellView } from "../../src/shell/shell-view.js";
+import { raceElapsedMs, shellFacts, shellView } from "../../src/shell/shell-view.js";
 import { FakeScheduler, START_MS } from "../fakes.js";
 import { advanceFromClearedPrologue, instant, viewWith } from "./play-order-cases.js";
 
@@ -26,6 +26,31 @@ describe("短い並び（Stage 1 を外す）: 着任のあと", () => {
       { from: "prologue", to: "s2" },
     ]);
     expect(stage).toBe("s2");
+  });
+});
+
+describe("短い並び: レースの時計は Stage 2 に入った時刻から", () => {
+  it("着任のあいだは止まっている", () => {
+    expect(raceElapsedMs(viewWith({ stage: "prologue" }), START_MS + 999_999)).toBeNull();
+  });
+
+  it("Stage 2 に入った時刻から進む（Stage 1 の状態は見ない）", () => {
+    expect(raceElapsedMs(inS2, S2_ENTERED_MS)).toBe(0);
+    expect(raceElapsedMs(inS2, S2_ENTERED_MS + 61_500)).toBe(61_500);
+  });
+
+  it("先のステージでも Final でも同じ起点で進み続ける", () => {
+    const enteredAt = {
+      s2: instant(S2_ENTERED_MS),
+      s3: instant(S2_ENTERED_MS + 60_000),
+      final: instant(S2_ENTERED_MS + 120_000),
+    };
+    expect(raceElapsedMs(viewWith({ stage: "s3" }, { enteredAt }), S2_ENTERED_MS + 90_000)).toBe(
+      90_000,
+    );
+    expect(
+      raceElapsedMs(viewWith({ stage: "final" }, { enteredAt }), S2_ENTERED_MS + 200_000),
+    ).toBe(200_000);
   });
 });
 
