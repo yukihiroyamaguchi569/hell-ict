@@ -272,14 +272,16 @@ HELL_ICT_SCENARIO_DIR=/path/to/hell-ict-scenario
 
 overlayで上書きするのは`packages/content/src/*.ts`（`index.ts`・`schemas.ts`を除く。public側の同名ファイルをすべて置き換える）と、`packages/content/test/scenario/`・`packages/domain/test/scenario/`（ディレクトリごと入れ替え）だけである。シナリオにそれ以外のパス（`packages/domain/src`など）や`index.ts`・`schemas.ts`があるとき、public側の`content/src`を1つでも置き換えないとき、`scenarioId`が`dummy`のときは止まる（`scripts/lib/scenario-overlay.sh`）。overlayした中身は一時worktreeの中にだけあり、手元の作業ツリーには書かない。
 
-**シナリオの repo を更新したときや、public側の`content`の形を変えたときは、先に`bash scripts/scenario-check.sh <hell-ict-scenario> [--ref <ref>]`で確かめる。** 今のブランチのHEAD（コミット済みの内容）を一時worktreeへ取り出してoverlayし、`pnpm install`・`typecheck`・`test:content`・`test:domain`・`test:worker`を流して片付ける。
+**シナリオの repo には、地獄のICT のほかのシナリオをフォルダで置ける。** 地獄のICT はリポジトリの直下にあり、ほかのシナリオは`scenarios/<名前>/`（例 一般企業向けの体験版`scenarios/hell-company/`）に、直下と同じ形（`packages/content/src/*.ts`など）で置く。直下を読むときは`scenarios/`以下を読み飛ばす。ほかのシナリオを重ねるときは、`scenario-check.sh`と`scenario-overlay.sh apply`に`--subdir scenarios/<名前>`を渡す（環境変数`HELL_ICT_SCENARIO_SUBDIR`でも渡せる。両方あれば引数が優先し、`--subdir ""`で直下を選べる）。取り出すのは push 済みのコミットの中のそのフォルダだけで、先頭が`/`のもの、`..`を含むもの、コミットに無いもの、フォルダでないものは止まる。`pnpm deploy:prod`はまだ`--subdir`を読まず、いつも直下（地獄のICT）を出す。
+
+**シナリオの repo を更新したときや、public側の`content`の形を変えたときは、先に`bash scripts/scenario-check.sh <hell-ict-scenario> [--ref <ref>] [--subdir <path>]`で確かめる。** 今のブランチのHEAD（コミット済みの内容）を一時worktreeへ取り出してoverlayし、`pnpm install`・`typecheck`・`test:content`・`test:domain`・`test:worker`を流して片付ける。
 
 **手元で本物のシナリオを動かすときは、専用のworktreeでoverlayする。** ふだんの作業ツリーでoverlayすると、本物の内容をpublic側へコミットしかねない。
 
 ```sh
 git worktree add ../hell-ict-real origin/main --detach
 cd ../hell-ict-real && pnpm install
-bash scripts/scenario-overlay.sh apply /path/to/hell-ict-scenario   # 既定は origin/main。--ref で変えられる
+bash scripts/scenario-overlay.sh apply /path/to/hell-ict-scenario   # 既定は origin/main の直下。--ref・--subdir で変えられる
 bash scripts/scenario-overlay.sh status
 bash scripts/scenario-overlay.sh restore                            # 戻す。git status が空になる
 ```
