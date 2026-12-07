@@ -3,15 +3,24 @@ packages:
   - packages/*
 engineStrict: true
 overrides:
-  qs: ">=6.16.0"
-  fast-uri: "^3.1.8"
+  # @stryker-mutator/core が typed-rest-client 経由で qs 6.15.1 を厳密指定し、ajv 経由で fast-uri 3.x を引く。
+  # 6.x・3.x の脆弱な版だけを patched 版へ寄せる（ほかのメジャー系列は巻き込まない）。
+  "qs@>=6.0.0 <6.16.1": "6.16.2"
+  "fast-uri@>=3.0.0 <3.1.9": "3.1.9"
   sharp: "^0.35.5"
   js-yaml: "^4.3.2"
-  # @cloudflare/vitest-pool-workers 0.22.0（最新）が wrangler 4.124.0 と miniflare 5.20260815.0-alpha を
-  # 厳密固定し、その miniflare が undici 7.29.0（GHSA-8436-99hf-9mmv ほか high を含む）を厳密指定している。
-  # 直接依存の更新では外せないため、7.x の脆弱な版だけを patched 版へ寄せる（5.x・6.x は巻き込まない）。
-  # miniflare が 7.29.1 以上を指すようになればこの行は効かなくなるので、その時点で消してよい。
-  "undici@>=7.0.0 <7.29.1": "7.29.1"
+  # @cloudflare/vitest-pool-workers 0.22.0 が wrangler 4.124.0 と miniflare 5.20260815.0-alpha を
+  # 厳密固定し、その miniflare が undici 7.29.0（GHSA-8436-99hf-9mmv、GHSA-xjj6-f33q-929c ほか high を含む）を
+  # 厳密指定している。直接依存の更新では外せないため、7.x の脆弱な版だけを patched 版へ寄せる（5.x・6.x は巻き込まない）。
+  # miniflare が 7.30.1 以上を指すようになればこの行は効かなくなるので、その時点で消してよい。
+  "undici@>=7.0.0 <7.30.1": "7.30.2"
+  # 同じ miniflare が ws 8.21.0（GHSA-37g9-w4hg-h9qr、high）を厳密指定しているため、8.x の脆弱な版だけを寄せる。
+  # miniflare が 8.23.0 以上を指すようになればこの行は効かなくなるので、その時点で消してよい。
+  "ws@>=8.0.0 <8.23.0": "8.23.1"
+  # @cloudflare/vitest-pool-workers 0.22.0 が GHSA-mrhx-c7xc-m3w5（high）の範囲の zod 4.4.3 を厳密指定しているため、
+  # 4.x の脆弱な版だけを寄せる（@stryker-mutator/core が mutation-server-protocol 経由で引く zod もここで寄る）。
+  # 依存元が 4.6.6 以上を指すようになればこの行は効かなくなるので、その時点で消してよい。
+  "zod@>=4.0.0 <4.6.6": "4.6.7"
   # source-map-js 1.2.1 以前（GHSA-68fv-2mgg-jv7q、high）を間接依存で引いているため、脆弱な範囲だけを patched 版へ寄せる。
   # 依存元が 1.2.2 以上を指すようになればこの行は効かなくなるので、その時点で消してよい。
   "source-map-js@>=1.0.0 <1.2.2": "1.2.2"
@@ -20,7 +29,6 @@ allowBuilds:
   workerd: true
 minimumReleaseAgeExclude:
   - "@cloudflare/workers-types@5.20260820.1"
-  - vite@8.2.2
 patchedDependencies:
   # macOSの製品版Chrome（PLAYWRIGHT_CHANNEL=chrome）は、Chromeのstdoutを GoogleUpdater に、
   # stderrを chrome_crashpad_handler に引き継がせる。Chrome終了後もこれらが居残るため "close"
