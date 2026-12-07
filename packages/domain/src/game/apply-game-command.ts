@@ -11,8 +11,8 @@ import type {
   GameVerdict,
   JudgedStageId,
   RecordJudgementCommand,
-  TrapStageId,
 } from "../schemas/game.js";
+import { isTrapStage } from "./stage-order.js";
 
 export interface GameCommandResult {
   state: GameState;
@@ -38,9 +38,6 @@ export const initialGameState = (): GameState => ({
   penalties: { s3: "none", s5: "none" },
   processedCommandIds: [],
 });
-
-const isTrapStage = (stage: GameStageId): stage is TrapStageId =>
-  TRAP_STAGE_IDS.some((trapStage) => trapStage === stage);
 
 const isPenaltyInProgress = (state: GameState): boolean =>
   TRAP_STAGE_IDS.some((stage) => state.penalties[stage] === "in-progress");

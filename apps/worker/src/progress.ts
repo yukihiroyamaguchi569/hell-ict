@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import {
   gameStagePosition,
+  LAST_STAGE_POSITION,
   normalizeLegacyViewField,
   normalizeLegacyViewId,
   PII_REDACTION,
@@ -170,7 +171,7 @@ const displayText = (limit: number): z.ZodType<string> =>
 const progressEventSchema = z.object({
   teamCode: z.string().regex(/^\d{6}$/),
   teamName: displayText(24),
-  pos: z.number().int().min(0).max(7),
+  pos: z.number().int().min(0).max(LAST_STAGE_POSITION),
   // 既知の画面idだけを受ける（checkpoint・活動ログと同じenum）。
   view: viewIdSchema,
   kind: z.enum(["entry", "clear", "jump", "resume"]),

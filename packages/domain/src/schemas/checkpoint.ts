@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LAST_STAGE_POSITION } from "../game/stage-order.js";
 import {
   commandIdSchema,
   resetGenerationSchema,
@@ -114,7 +115,7 @@ export const checkpointBodySchema = z
     // 救われることはない。2以外の値（将来の版、壊れた値）はここで拒否する
     // ——読み替え側もマーカーが立っているbodyには手を触れない。
     idsVersion: z.literal(CHECKPOINT_IDS_VERSION).default(CHECKPOINT_IDS_VERSION),
-    pos: z.number().int().min(0).max(7),
+    pos: z.number().int().min(0).max(LAST_STAGE_POSITION),
     elapsedMs: z.number().int().nonnegative().max(CHECKPOINT_ELAPSED_MAX_MS),
     trap: checkpointTrapSchema,
     // dataの世代番号。クライアントがdataを書き換えるたび単調に増やす。posだけでは

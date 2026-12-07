@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { LAST_STAGE_POSITION } from "../game/stage-order.js";
 import { inboxMailIdSchema, inboxStateSchema } from "../stages/inbox.js";
 import { stage1MailIdSchema, stage1StateSchema } from "../stages/s1.js";
 import { stage2GridSchema } from "../stages/s2-table.js";
@@ -283,7 +284,7 @@ export const teamGameStandingSchema = z
   .object({
     stage: gameStageIdSchema,
     /** The stop on the race band (the mock's `pos`, 0〜7). */
-    pos: z.number().int().min(0).max(gameStagePosition("final")),
+    pos: z.number().int().min(0).max(LAST_STAGE_POSITION),
     /**
      * When the team reached `pos`: the clear that moved it there (the game's start for 0).
      * Teams on the same stop are ranked by this, not by their latest action (Issue #159).
