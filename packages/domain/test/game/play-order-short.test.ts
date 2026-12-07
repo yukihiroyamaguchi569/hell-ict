@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { teamGameViewStateSchema } from "../../src/schemas/team-game.js";
 import { advance, describePlayOrder, judge, playTeam } from "./play-order-cases.js";
 
 /** A scenario without Stage 1 and the stages after Stage 3. */
@@ -28,5 +29,21 @@ describe("短い並び（Stage 1 を外す）", () => {
       judge("s3", "trap"),
     ]);
     expect(team.game.penalties).toEqual({ s3: "in-progress", s5: "none" });
+  });
+});
+
+describe("画面へ渡す状態（teamGameViewStateSchema）", () => {
+  const view = (stage: "s2" | "s1") => {
+    const team = playTeam([judge("prologue", "pass"), advance("prologue", "s2")]);
+    const { clearedAt, penalties } = team.game;
+    return { ...team, game: { stage, clearedAt, penalties } };
+  };
+
+  it("並びにあるステージにいる状態は通す", () => {
+    expect(teamGameViewStateSchema.safeParse(view("s2")).success).toBe(true);
+  });
+
+  it("並びに無いステージにいる状態は拒む（画面が次のステージを求めて例外にならないよう）", () => {
+    expect(teamGameViewStateSchema.safeParse(view("s1")).success).toBe(false);
   });
 });

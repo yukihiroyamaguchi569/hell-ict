@@ -176,6 +176,7 @@ export const describePlayOrder = (steps: readonly GameStageId[]): void => {
       for (const stage of outOfPlay(JUDGED_STAGE_IDS)) {
         const onIt = { ...finished.game, stage };
         expect(gameStateSchema.safeParse(onIt).success, `on ${stage}`).toBe(false);
+        expect(teamGameStateSchema.safeParse({ ...finished, game: onIt }).success).toBe(false);
         const clearedIt = {
           ...finished.game,
           clearedAt: { ...finished.game.clearedAt, [stage]: at },

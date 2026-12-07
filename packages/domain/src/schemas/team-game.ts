@@ -122,7 +122,8 @@ export type TeamGameState = z.infer<typeof teamGameStateSchema>;
 /**
  * The state as `GET /api/teams/:code/game` shows it: D1's processed command ids are left out
  * (`gameView` in the Worker). The shape only — the screen checks what it receives, the server
- * keeps the invariants (`teamGameStateSchema`).
+ * keeps the invariants (`teamGameStateSchema`) — but for the team's stage being in play: the
+ * screen derives the scene and the next stage from it, and a stage out of play has no place.
  */
 export const teamGameViewStateSchema = z
   .object({
@@ -130,7 +131,10 @@ export const teamGameViewStateSchema = z
     ...teamGameStateFields,
     s6: s6ShapeSchema,
   })
-  .strict();
+  .strict()
+  .refine((state) => isStageInPlay(state.game.stage), {
+    message: "the current stage is not in play",
+  });
 
 export type TeamGameViewState = z.infer<typeof teamGameViewStateSchema>;
 
