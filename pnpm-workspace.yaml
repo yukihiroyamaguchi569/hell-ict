@@ -35,4 +35,3 @@ patchedDependencies:
   # が来ず browser.close() が返らない（E2Eが全件✓のあと終わらない）。Playwrightを更新したら
   # このパッチを作り直し、この Mac（製品版Chrome）で pnpm test:e2e が最後まで終わることを確かめる。
   playwright-core@1.57.0: patches/playwright-core@1.57.0.patch
-  wrangler@4.124.0: patches/wrangler@4.124.0.patch
