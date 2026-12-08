@@ -21,6 +21,8 @@ docs/testplay/*.csv
 .mulmoterminal.json
 # 本番のURLなど、公開リポジトリに置かない手元の値（scripts/deploy-prod.sh が読む）。
 .deploy.env
+# 体験版など、名前つきの出し先の同じ値（pnpm deploy:prod --env <名前> が読む .deploy.<名前>.env）。
+.deploy.*.env
 # 本物のシナリオを overlay した印（scripts/lib/scenario-overlay.sh）。
 .scenario-overlay
 # コードをチェックするツール scoria の手元の設定。
